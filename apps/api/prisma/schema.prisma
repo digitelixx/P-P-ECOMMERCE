@@ -29,6 +29,9 @@ model ModuleSettings {
   manualUpiEnabled     Boolean  @default(false)
   whatsappOrderEnabled Boolean  @default(false)
   couponsEnabled       Boolean  @default(true)
+  wishlistEnabled      Boolean  @default(true)
+  notificationsEnabled Boolean  @default(false)
+  notificationConfig   String?
   returnEnabled        Boolean  @default(false)
   paymentConfig        String?
   variantTemplates     String?
@@ -91,6 +94,7 @@ model Product {
   isActive            Boolean   @default(true)
   isReturnable        Boolean   @default(true)
   returnWindowDays    Int       @default(7)
+  wishlistCount       Int       @default(0)
   categoryId          String?
   category            Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   seriesId            String?
@@ -194,4 +198,49 @@ model Review {
   status        String   @default("PENDING") // PENDING | APPROVED | REJECTED
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+}
+
+model CmsBanner {
+  id        String   @id @default(cuid())
+  title     String
+  subtitle  String?
+  imageUrl  String
+  linkUrl   String?
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model CmsPage {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  title     String
+  content   String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SupportTicket {
+  id              String   @id @default(cuid())
+  customerName    String
+  customerContact String
+  orderNumber     String?
+  category        String   @default("General")
+  message         String
+  adminNotes      String?
+  status          String   @default("OPEN") // OPEN | IN_PROGRESS | RESOLVED
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model NotificationLog {
+  id        String   @id @default(cuid())
+  channel   String   // EMAIL | SMS | WHATSAPP
+  recipient String
+  event     String
+  status    String   // SENT | FAILED
+  error     String?
+  createdAt DateTime @default(now())
 }

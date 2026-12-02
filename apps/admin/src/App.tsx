@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { BarChart3, Boxes, CreditCard, FolderTree, LogOut, RotateCcw, ShieldCheck, ShoppingBag, Sliders, Star, Tag, Users } from 'lucide-react';
+import { BarChart3, Bell, Boxes, CreditCard, FileText, FolderTree, Heart, LifeBuoy, LogOut, RotateCcw, ShieldCheck, ShoppingBag, Sliders, Star, Tag, Users } from 'lucide-react';
 import {
   AuthUser,
   ModuleSettings,
@@ -14,11 +14,15 @@ import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { CustomersDashboard } from './pages/admin/CustomersDashboard';
 import { InventoryDashboard } from './pages/admin/InventoryDashboard';
 import { AnalyticsDashboard } from './pages/admin/AnalyticsDashboard';
+import { CmsDashboard } from './pages/admin/CmsDashboard';
 import { CouponsDashboard } from './pages/admin/CouponsDashboard';
+import { NotificationsDashboard } from './pages/admin/NotificationsDashboard';
 import { OrdersDashboard } from './pages/admin/OrdersDashboard';
 import { PaymentSettings } from './pages/admin/PaymentSettings';
 import { ReturnsDashboard } from './pages/admin/ReturnsDashboard';
 import { ReviewsDashboard } from './pages/admin/ReviewsDashboard';
+import { SupportDashboard } from './pages/admin/SupportDashboard';
+import { WishlistDashboard } from './pages/admin/WishlistDashboard';
 
 export function App() {
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
@@ -42,7 +46,7 @@ export function App() {
   const [tplName, setTplName] = useState('');
   const [tplType, setTplType] = useState<'dropdown' | 'radio' | 'checkbox' | 'text'>('dropdown');
   const [tplValues, setTplValues] = useState('');
-  const [adminSection, setAdminSection] = useState<'catalogue' | 'inventory' | 'orders' | 'returns' | 'customers' | 'coupons' | 'reviews' | 'analytics' | 'payments'>('catalogue');
+  const [adminSection, setAdminSection] = useState<'catalogue' | 'inventory' | 'orders' | 'returns' | 'customers' | 'coupons' | 'reviews' | 'analytics' | 'wishlist' | 'cms' | 'support' | 'notifications' | 'payments'>('catalogue');
   const [confirmDisable, setConfirmDisable] = useState<{
     key:
       | 'superCategoryEnabled'
@@ -54,7 +58,9 @@ export function App() {
       | 'manualUpiEnabled'
       | 'whatsappOrderEnabled'
       | 'returnEnabled'
-      | 'couponsEnabled';
+      | 'couponsEnabled'
+      | 'wishlistEnabled'
+      | 'notificationsEnabled';
     label: string;
   } | null>(null);
 
@@ -128,7 +134,9 @@ export function App() {
       | 'manualUpiEnabled'
       | 'whatsappOrderEnabled'
       | 'returnEnabled'
-      | 'couponsEnabled',
+      | 'couponsEnabled'
+      | 'wishlistEnabled'
+      | 'notificationsEnabled',
     nextValue: boolean,
   ) {
     if (!token || !settings) return;
@@ -463,6 +471,94 @@ export function App() {
               <span>Analytics</span>
             </button>
 
+            {settings?.wishlistEnabled && (
+              <button
+                type="button"
+                onClick={() => setAdminSection('wishlist')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: adminSection === 'wishlist' ? '#eff6ff' : 'transparent',
+                  color: adminSection === 'wishlist' ? 'var(--accent)' : 'var(--ink)',
+                  fontWeight: adminSection === 'wishlist' ? 600 : 500,
+                  fontSize: 14,
+                  textAlign: 'left',
+                }}
+              >
+                <Heart size={16} />
+                <span>Wishlist</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setAdminSection('cms')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '9px 12px',
+                borderRadius: 8,
+                border: 'none',
+                background: adminSection === 'cms' ? '#eff6ff' : 'transparent',
+                color: adminSection === 'cms' ? 'var(--accent)' : 'var(--ink)',
+                fontWeight: adminSection === 'cms' ? 600 : 500,
+                fontSize: 14,
+                textAlign: 'left',
+              }}
+            >
+              <FileText size={16} />
+              <span>CMS</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAdminSection('support')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '9px 12px',
+                borderRadius: 8,
+                border: 'none',
+                background: adminSection === 'support' ? '#eff6ff' : 'transparent',
+                color: adminSection === 'support' ? 'var(--accent)' : 'var(--ink)',
+                fontWeight: adminSection === 'support' ? 600 : 500,
+                fontSize: 14,
+                textAlign: 'left',
+              }}
+            >
+              <LifeBuoy size={16} />
+              <span>Support</span>
+            </button>
+
+            {settings?.notificationsEnabled && (
+              <button
+                type="button"
+                onClick={() => setAdminSection('notifications')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: adminSection === 'notifications' ? '#eff6ff' : 'transparent',
+                  color: adminSection === 'notifications' ? 'var(--accent)' : 'var(--ink)',
+                  fontWeight: adminSection === 'notifications' ? 600 : 500,
+                  fontSize: 14,
+                  textAlign: 'left',
+                }}
+              >
+                <Bell size={16} />
+                <span>Notifications</span>
+              </button>
+            )}
+
             {settings &&
               (settings.onlinePaymentEnabled ||
                 settings.codEnabled ||
@@ -587,6 +683,22 @@ export function App() {
 
           {settings && !isSuperAdmin && adminSection === 'analytics' && (
             <AnalyticsDashboard token={token} />
+          )}
+
+          {settings && !isSuperAdmin && adminSection === 'wishlist' && (
+            <WishlistDashboard token={token} />
+          )}
+
+          {settings && !isSuperAdmin && adminSection === 'cms' && (
+            <CmsDashboard token={token} />
+          )}
+
+          {settings && !isSuperAdmin && adminSection === 'support' && (
+            <SupportDashboard token={token} />
+          )}
+
+          {settings && !isSuperAdmin && adminSection === 'notifications' && (
+            <NotificationsDashboard token={token} settings={settings} onUpdated={setSettings} />
           )}
 
           {settings && !isSuperAdmin && adminSection === 'customers' && (
@@ -954,6 +1066,90 @@ export function App() {
                   }}
                 >
                   {savingKey === 'couponsEnabled' ? 'Saving...' : settings.couponsEnabled ? 'Enabled' : 'Disabled'}
+                </button>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--card)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: 20,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 15 }}>Wishlist</div>
+                  <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 2 }}>
+                    Let customers save favourite products and let Admin see most-wishlisted demand.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingKey === 'wishlistEnabled'}
+                  onClick={() => {
+                    if (settings.wishlistEnabled) {
+                      setConfirmDisable({ key: 'wishlistEnabled', label: 'Wishlist' });
+                    } else {
+                      handleToggle('wishlistEnabled', true);
+                    }
+                  }}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: 6,
+                    border: '1px solid var(--border)',
+                    background: settings.wishlistEnabled ? 'var(--accent)' : '#f3f4f6',
+                    color: settings.wishlistEnabled ? '#fff' : 'var(--ink)',
+                    fontWeight: 600,
+                    minWidth: 96,
+                    fontSize: 13,
+                  }}
+                >
+                  {savingKey === 'wishlistEnabled' ? 'Saving...' : settings.wishlistEnabled ? 'Enabled' : 'Disabled'}
+                </button>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--card)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: 20,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 15 }}>Notifications (Email / SMS / WhatsApp)</div>
+                  <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 2 }}>
+                    Allow Admin to configure notification channels and view delivery logs.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingKey === 'notificationsEnabled'}
+                  onClick={() => {
+                    if (settings.notificationsEnabled) {
+                      setConfirmDisable({ key: 'notificationsEnabled', label: 'Notifications' });
+                    } else {
+                      handleToggle('notificationsEnabled', true);
+                    }
+                  }}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: 6,
+                    border: '1px solid var(--border)',
+                    background: settings.notificationsEnabled ? 'var(--accent)' : '#f3f4f6',
+                    color: settings.notificationsEnabled ? '#fff' : 'var(--ink)',
+                    fontWeight: 600,
+                    minWidth: 96,
+                    fontSize: 13,
+                  }}
+                >
+                  {savingKey === 'notificationsEnabled' ? 'Saving...' : settings.notificationsEnabled ? 'Enabled' : 'Disabled'}
                 </button>
               </div>
             </div>

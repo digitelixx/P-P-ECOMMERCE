@@ -1,0 +1,49 @@
+ALTER TABLE "ModuleSettings" ADD COLUMN "wishlistEnabled" BOOLEAN NOT NULL DEFAULT 1;
+ALTER TABLE "ModuleSettings" ADD COLUMN "notificationsEnabled" BOOLEAN NOT NULL DEFAULT 0;
+ALTER TABLE "ModuleSettings" ADD COLUMN "notificationConfig" TEXT;
+ALTER TABLE "Product" ADD COLUMN "wishlistCount" INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE "CmsBanner" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "title" TEXT NOT NULL,
+  "subtitle" TEXT,
+  "imageUrl" TEXT NOT NULL,
+  "linkUrl" TEXT,
+  "sortOrder" INTEGER NOT NULL DEFAULT 0,
+  "isActive" BOOLEAN NOT NULL DEFAULT 1,
+  "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE "CmsPage" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "slug" TEXT NOT NULL UNIQUE,
+  "title" TEXT NOT NULL,
+  "content" TEXT NOT NULL,
+  "isActive" BOOLEAN NOT NULL DEFAULT 1,
+  "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE "SupportTicket" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "customerName" TEXT NOT NULL,
+  "customerContact" TEXT NOT NULL,
+  "orderNumber" TEXT,
+  "category" TEXT NOT NULL DEFAULT 'General',
+  "message" TEXT NOT NULL,
+  "adminNotes" TEXT,
+  "status" TEXT NOT NULL DEFAULT 'OPEN',
+  "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE "NotificationLog" (
+  "id" TEXT NOT NULL PRIMARY KEY,
+  "channel" TEXT NOT NULL,
+  "recipient" TEXT NOT NULL,
+  "event" TEXT NOT NULL,
+  "status" TEXT NOT NULL,
+  "error" TEXT,
+  "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

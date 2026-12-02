@@ -8,6 +8,7 @@ import { SettingsService } from './modules/settings/settings.service';
 import { CatalogueService } from './modules/catalogue/catalogue.service';
 import { OrdersService } from './modules/orders/orders.service';
 import { Phase1Service } from './modules/orders/phase1.service';
+import { Phase23Service } from './modules/orders/phase23.service';
 
 export interface Env {
   DB: D1Database;
@@ -77,6 +78,7 @@ export default {
     const catalogueService = app.get(CatalogueService);
     const ordersService = app.get(OrdersService);
     const phase1Service = new Phase1Service();
+    const phase23Service = new Phase23Service();
     const prisma = prismaService.createClient(env.DB);
 
     const url = new URL(request.url);
@@ -373,6 +375,195 @@ export default {
         }
       }
 
+      // ── Phase 2: Wishlist ─────────────────────────────────────────────────
+      if (request.method === 'POST' && path === '/storefront/wishlist/track') {
+        const settings = await settingsService.getSettings(prisma);
+        if (!settings.wishlistEnabled) return jsonResponse({ error: 'Wishlist is disabled' }, 403, cors);
+        const body = (await request.json().catch(() => ({}))) as { productId?: string; action?: 'add' | 'remove' };
+        if (!body.productId || (body.action !== 'add' && body.action !== 'remove')) {
+          return jsonResponse({ error: 'productId and action (add|remove) are required' }, 400, cors);
+        }
+        return jsonResponse(await phase23Service.trackWishlist(prisma, body.productId, body.action), 200, cors);
+      }
+
+      if (request.method === 'GET' && path === '/wishlist/top') {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        return jsonResponse(await phase23Service.listTopWishlisted(prisma), 200, cors);
+      }
+
+      // ── Phase 2: CMS (Banners & Pages) ────────────────────────────────────
+      if (request.method === 'GET' && path === '/storefront/cms/banners') {
+        return jsonResponse(await phase23Service.listBanners(prisma, true), 200, cors);
+      }
+
+      if (request.method === 'GET' && path === '/storefront/cms/pages') {
+        const slug = url.searchParams.get('slug');
+        if (slug) {
+          const page = await phase23Service.getPageBySlug(prisma, slug);
+          if (!page || !page.isActive) return jsonResponse({ error: 'Page not found' }, 404, cors);
+          return jsonResponse(page, 200, cors);
+        }
+        return jsonResponse(await phase23Service.listPages(prisma, true), 200, cors);
+      }
+
+      if (path.startsWith('/cms/')) {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        if (path === '/cms/banners' || path.startsWith('/cms/banners/')) {
+          if (request.method === 'GET' && path === '/cms/banners') {
+            return jsonResponse(await phase23Service.listBanners(prisma, false), 200, cors);
+          }
+          if (request.method === 'POST' && path === '/cms/banners') {
+            const body = (await request.json().catch(() => ({}))) as {
+              title?: string;
+              subtitle?: string;
+              imageUrl?: string;
+              linkUrl?: string;
+              sortOrder?: number;
+              isActive?: boolean;
+            };
+            if (!body.title || !body.imageUrl) {
+              return jsonResponse({ error: 'title and imageUrl are required' }, 400, cors);
+            }
+            return jsonResponse(
+              await phase23Service.createBanner(prisma, {
+                title: body.title,
+                subtitle: body.subtitle,
+                imageUrl: body.imageUrl,
+                linkUrl: body.linkUrl,
+                sortOrder: body.sortOrder,
+                isActive: body.isActive,
+              }),
+              201,
+              cors,
+            );
+          }
+          const id = path.split('/')[3];
+          if (request.method === 'PATCH' && id) {
+            const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+            return jsonResponse(await phase23Service.updateBanner(prisma, id, body), 200, cors);
+          }
+          if (request.method === 'DELETE' && id) {
+            return jsonResponse(await phase23Service.deleteBanner(prisma, id), 200, cors);
+          }
+        }
+        if (path === '/cms/pages' || path.startsWith('/cms/pages/')) {
+          if (request.method === 'GET' && path === '/cms/pages') {
+            return jsonResponse(await phase23Service.listPages(prisma, false), 200, cors);
+          }
+          if (request.method === 'POST' && path === '/cms/pages') {
+            const body = (await request.json().catch(() => ({}))) as {
+              slug?: string;
+              title?: string;
+              content?: string;
+              isActive?: boolean;
+            };
+            if (!body.slug || !body.title || !body.content) {
+              return jsonResponse({ error: 'slug, title, and content are required' }, 400, cors);
+            }
+            return jsonResponse(
+              await phase23Service.createPage(prisma, {
+                slug: body.slug,
+                title: body.title,
+                content: body.content,
+                isActive: body.isActive,
+              }),
+              201,
+              cors,
+            );
+          }
+          const id = path.split('/')[3];
+          if (request.method === 'PATCH' && id) {
+            const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+            return jsonResponse(await phase23Service.updatePage(prisma, id, body), 200, cors);
+          }
+          if (request.method === 'DELETE' && id) {
+            return jsonResponse(await phase23Service.deletePage(prisma, id), 200, cors);
+          }
+        }
+      }
+
+      // ── Phase 3: Customer Support ─────────────────────────────────────────
+      if (request.method === 'POST' && path === '/storefront/support') {
+        const body = (await request.json().catch(() => ({}))) as {
+          customerName?: string;
+          customerContact?: string;
+          orderNumber?: string;
+          category?: string;
+          message?: string;
+        };
+        if (!body.customerName || !body.customerContact || !body.message) {
+          return jsonResponse({ error: 'customerName, customerContact, and message are required' }, 400, cors);
+        }
+        return jsonResponse(
+          await phase23Service.createTicket(prisma, {
+            customerName: body.customerName,
+            customerContact: body.customerContact,
+            orderNumber: body.orderNumber,
+            category: body.category,
+            message: body.message,
+          }),
+          201,
+          cors,
+        );
+      }
+
+      if (path === '/support' || path.startsWith('/support/')) {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        if (request.method === 'GET' && path === '/support') {
+          return jsonResponse(await phase23Service.listTickets(prisma), 200, cors);
+        }
+        const id = path.split('/')[2];
+        if (request.method === 'PATCH' && id) {
+          const body = (await request.json().catch(() => ({}))) as { status?: string; adminNotes?: string | null };
+          return jsonResponse(await phase23Service.updateTicket(prisma, id, body), 200, cors);
+        }
+      }
+
+      // ── Phase 3: Notifications ────────────────────────────────────────────
+      if (path.startsWith('/notifications/')) {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        if (request.method === 'GET' && path === '/notifications/logs') {
+          return jsonResponse(await phase23Service.listNotificationLogs(prisma), 200, cors);
+        }
+        if (request.method === 'PATCH' && path === '/notifications/config') {
+          const body = (await request.json().catch(() => ({}))) as { notificationConfig?: string };
+          return jsonResponse(
+            await settingsService.updateSettings(prisma, { notificationConfig: body.notificationConfig ?? null }),
+            200,
+            cors,
+          );
+        }
+        if (request.method === 'POST' && path === '/notifications/test') {
+          const body = (await request.json().catch(() => ({}))) as { channel?: string; recipient?: string };
+          return jsonResponse(
+            await phase23Service.logNotification(prisma, {
+              channel: body.channel || 'EMAIL',
+              recipient: body.recipient || 'test@example.com',
+              event: 'TEST_ALERT',
+              status: 'SENT',
+            }),
+            201,
+            cors,
+          );
+        }
+      }
+
       if (request.method === 'GET' && path === '/inventory') {
         const session = await authenticate(request, authService, secret);
         if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
@@ -516,6 +707,9 @@ export default {
           whatsappOrderEnabled?: boolean;
           returnEnabled?: boolean;
           couponsEnabled?: boolean;
+          wishlistEnabled?: boolean;
+          notificationsEnabled?: boolean;
+          notificationConfig?: string | null;
           variantTemplates?: string | null;
         };
         const updated = await settingsService.updateSettings(prisma, {
@@ -530,6 +724,9 @@ export default {
           whatsappOrderEnabled: body.whatsappOrderEnabled,
           returnEnabled: body.returnEnabled,
           couponsEnabled: body.couponsEnabled,
+          wishlistEnabled: body.wishlistEnabled,
+          notificationsEnabled: body.notificationsEnabled,
+          notificationConfig: body.notificationConfig,
           variantTemplates: body.variantTemplates,
         });
         return jsonResponse(updated, 200, cors);

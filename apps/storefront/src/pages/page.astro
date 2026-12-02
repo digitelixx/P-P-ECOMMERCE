@@ -1,0 +1,44 @@
+---
+const title = 'Store Page — P&P Store';
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <style>
+      body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; }
+      .wrap { max-width: 760px; margin: 48px auto; padding: 28px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
+      h1 { margin: 0 0 16px; font-size: 24px; }
+      .content { line-height: 1.7; white-space: pre-wrap; font-size: 15px; color: #334155; }
+      a.back { display: inline-block; margin-top: 24px; font-size: 13px; color: #2563eb; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <h1 id="pageTitle">Loading...</h1>
+      <div id="pageContent" class="content"></div>
+      <a class="back" href="/">← Back to Store</a>
+    </main>
+    <script>
+      const slug = new URLSearchParams(window.location.search).get('slug') || '';
+      const titleEl = document.getElementById('pageTitle');
+      const contentEl = document.getElementById('pageContent');
+      if (!slug) {
+        if (titleEl) titleEl.textContent = 'Page Not Found';
+      } else {
+        fetch(`/api/storefront/cms/pages?slug=${encodeURIComponent(slug)}`)
+          .then((r) => (r.ok ? r.json() : Promise.reject(new Error('Page not found'))))
+          .then((p) => {
+            if (titleEl) titleEl.textContent = p.title;
+            if (contentEl) contentEl.textContent = p.content;
+            document.title = `${p.title} — P&P Store`;
+          })
+          .catch(() => {
+            if (titleEl) titleEl.textContent = 'Page Not Found';
+          });
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,72 @@
+---
+const title = 'Customer Support — P&P Store';
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <style>
+      body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; }
+      .wrap { max-width: 540px; margin: 48px auto; padding: 24px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
+      h1 { margin: 0 0 8px; font-size: 22px; }
+      p.sub { margin: 0 0 20px; color: #64748b; font-size: 14px; }
+      form { display: grid; gap: 12px; }
+      label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+      input, select, textarea { padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; font-family: inherit; }
+      button { padding: 10px 16px; border: none; border-radius: 8px; background: #2563eb; color: #fff; font-weight: 600; font-size: 14px; cursor: pointer; }
+      .msg { margin-top: 12px; padding: 10px 12px; border-radius: 8px; font-size: 13px; display: none; }
+      .msg.ok { display: block; background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+      .msg.err { display: block; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
+      a.back { display: inline-block; margin-top: 16px; font-size: 13px; color: #2563eb; text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <h1>Customer Support</h1>
+      <p class="sub">Have a question about an order or product? Send us a message.</p>
+      <form id="supportForm">
+        <label>Your Name * <input name="customerName" required placeholder="Full Name" /></label>
+        <label>Phone or Email * <input name="customerContact" required placeholder="Phone or Email" /></label>
+        <label>Order Number (optional) <input name="orderNumber" placeholder="e.g. ORD-..." /></label>
+        <label>Category
+          <select name="category">
+            <option value="Order Issue">Order Issue</option>
+            <option value="Product Enquiry">Product Enquiry</option>
+            <option value="Bulk / B2B">Bulk / B2B</option>
+            <option value="General">General</option>
+          </select>
+        </label>
+        <label>Message * <textarea name="message" required rows="4" placeholder="How can we help?"></textarea></label>
+        <button type="submit">Submit Ticket</button>
+      </form>
+      <div id="statusMsg" class="msg"></div>
+      <a class="back" href="/">← Back to Store</a>
+    </main>
+    <script>
+      const form = document.getElementById('supportForm') as HTMLFormElement;
+      const msg = document.getElementById('statusMsg') as HTMLDivElement;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        msg.className = 'msg';
+        const data = Object.fromEntries(new FormData(form).entries());
+        try {
+          const res = await fetch('/api/storefront/support', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(json.error || 'Failed to submit');
+          msg.className = 'msg ok';
+          msg.textContent = 'Support ticket submitted! Our team will get back to you soon.';
+          form.reset();
+        } catch (err) {
+          msg.className = 'msg err';
+          msg.textContent = (err as Error).message;
+        }
+      });
+    </script>
+  </body>
+</html>

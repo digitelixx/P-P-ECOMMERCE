@@ -18,6 +18,9 @@ export interface ModuleSettings {
   whatsappOrderEnabled: boolean;
   returnEnabled: boolean;
   couponsEnabled: boolean;
+  wishlistEnabled: boolean;
+  notificationsEnabled: boolean;
+  notificationConfig?: string | null;
   paymentConfig?: string | null;
   variantTemplates?: string | null;
   updatedAt: string;
@@ -323,4 +326,100 @@ export function updateReview(
 
 export function deleteReview(token: string, id: string) {
   return request(`/reviews/${id}`, { method: 'DELETE' }, token);
+}
+
+export interface WishlistItemRecord {
+  id: string;
+  name: string;
+  sku: string | null;
+  stock: number;
+  pricePaise: number;
+  wishlistCount: number;
+}
+
+export function listTopWishlisted(token: string) {
+  return request<WishlistItemRecord[]>('/wishlist/top', {}, token);
+}
+
+export interface CmsBannerRecord {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  imageUrl: string;
+  linkUrl: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface CmsPageRecord {
+  id: string;
+  slug: string;
+  title: string;
+  content: string;
+  isActive: boolean;
+}
+
+export function listCmsBanners(token: string) {
+  return request<CmsBannerRecord[]>('/cms/banners', {}, token);
+}
+export function createCmsBanner(token: string, payload: Record<string, unknown>) {
+  return request<CmsBannerRecord>('/cms/banners', { method: 'POST', body: JSON.stringify(payload) }, token);
+}
+export function updateCmsBanner(token: string, id: string, payload: Record<string, unknown>) {
+  return request<CmsBannerRecord>(`/cms/banners/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, token);
+}
+export function deleteCmsBanner(token: string, id: string) {
+  return request(`/cms/banners/${id}`, { method: 'DELETE' }, token);
+}
+
+export function listCmsPages(token: string) {
+  return request<CmsPageRecord[]>('/cms/pages', {}, token);
+}
+export function createCmsPage(token: string, payload: Record<string, unknown>) {
+  return request<CmsPageRecord>('/cms/pages', { method: 'POST', body: JSON.stringify(payload) }, token);
+}
+export function updateCmsPage(token: string, id: string, payload: Record<string, unknown>) {
+  return request<CmsPageRecord>(`/cms/pages/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, token);
+}
+export function deleteCmsPage(token: string, id: string) {
+  return request(`/cms/pages/${id}`, { method: 'DELETE' }, token);
+}
+
+export interface SupportTicketRecord {
+  id: string;
+  customerName: string;
+  customerContact: string;
+  orderNumber: string | null;
+  category: string;
+  message: string;
+  adminNotes: string | null;
+  status: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED';
+  createdAt: string;
+}
+
+export function listSupportTickets(token: string) {
+  return request<SupportTicketRecord[]>('/support', {}, token);
+}
+export function updateSupportTicket(token: string, id: string, payload: { status?: string; adminNotes?: string | null }) {
+  return request<SupportTicketRecord>(`/support/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, token);
+}
+
+export interface NotificationLogRecord {
+  id: string;
+  channel: string;
+  recipient: string;
+  event: string;
+  status: string;
+  error: string | null;
+  createdAt: string;
+}
+
+export function listNotificationLogs(token: string) {
+  return request<NotificationLogRecord[]>('/notifications/logs', {}, token);
+}
+export function saveNotificationConfig(token: string, notificationConfig: string) {
+  return request<ModuleSettings>('/notifications/config', { method: 'PATCH', body: JSON.stringify({ notificationConfig }) }, token);
+}
+export function sendTestNotification(token: string, channel: string, recipient: string) {
+  return request<NotificationLogRecord>('/notifications/test', { method: 'POST', body: JSON.stringify({ channel, recipient }) }, token);
 }

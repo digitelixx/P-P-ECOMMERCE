@@ -13,6 +13,9 @@ export interface ModuleSettingsDto {
   whatsappOrderEnabled: boolean;
   returnEnabled: boolean;
   couponsEnabled: boolean;
+  wishlistEnabled: boolean;
+  notificationsEnabled: boolean;
+  notificationConfig: string | null;
   paymentConfig: string | null;
   variantTemplates: string | null;
   updatedAt: string;
@@ -47,6 +50,9 @@ export class SettingsService {
       whatsappOrderEnabled: row.whatsappOrderEnabled,
       returnEnabled: row.returnEnabled,
       couponsEnabled: row.couponsEnabled,
+      wishlistEnabled: row.wishlistEnabled,
+      notificationsEnabled: row.notificationsEnabled,
+      notificationConfig: row.notificationConfig,
       paymentConfig: row.paymentConfig ?? null,
       variantTemplates: row.variantTemplates ?? null,
       updatedAt: row.updatedAt.toISOString(),
@@ -103,6 +109,9 @@ export class SettingsService {
     if (typeof input.whatsappOrderEnabled === 'boolean') data.whatsappOrderEnabled = input.whatsappOrderEnabled;
     if (typeof input.returnEnabled === 'boolean') data.returnEnabled = input.returnEnabled;
     if (typeof input.couponsEnabled === 'boolean') data.couponsEnabled = input.couponsEnabled;
+    if (typeof input.wishlistEnabled === 'boolean') data.wishlistEnabled = input.wishlistEnabled;
+    if (typeof input.notificationsEnabled === 'boolean') data.notificationsEnabled = input.notificationsEnabled;
+    if (input.notificationConfig !== undefined) data.notificationConfig = input.notificationConfig;
     if (input.paymentConfig !== undefined) data.paymentConfig = input.paymentConfig;
     if (input.variantTemplates !== undefined) data.variantTemplates = input.variantTemplates;
 
@@ -130,6 +139,9 @@ export class SettingsService {
       whatsappOrderEnabled: row.whatsappOrderEnabled,
       returnEnabled: row.returnEnabled,
       couponsEnabled: row.couponsEnabled,
+      wishlistEnabled: row.wishlistEnabled,
+      notificationsEnabled: row.notificationsEnabled,
+      notificationConfig: row.notificationConfig,
       paymentConfig: row.paymentConfig ?? null,
       variantTemplates: row.variantTemplates ?? null,
       updatedAt: row.updatedAt.toISOString(),
