@@ -17,6 +17,7 @@ export interface ModuleSettings {
   manualUpiEnabled: boolean;
   whatsappOrderEnabled: boolean;
   returnEnabled: boolean;
+  couponsEnabled: boolean;
   paymentConfig?: string | null;
   variantTemplates?: string | null;
   updatedAt: string;
@@ -249,4 +250,77 @@ export function updateReturnStatus(
     { method: 'PATCH', body: JSON.stringify(payload) },
     token,
   );
+}
+
+export interface CouponRecord {
+  id: string;
+  code: string;
+  type: 'PERCENT' | 'FLAT';
+  value: number;
+  minOrderPaise: number;
+  maxDiscountPaise: number | null;
+  usageLimit: number | null;
+  usedCount: number;
+  expiresAt: string | null;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export function listCoupons(token: string) {
+  return request<CouponRecord[]>('/coupons', {}, token);
+}
+
+export function createCoupon(token: string, payload: Record<string, unknown>) {
+  return request<CouponRecord>('/coupons', { method: 'POST', body: JSON.stringify(payload) }, token);
+}
+
+export function updateCoupon(token: string, id: string, payload: Record<string, unknown>) {
+  return request<CouponRecord>(`/coupons/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, token);
+}
+
+export function deleteCoupon(token: string, id: string) {
+  return request(`/coupons/${id}`, { method: 'DELETE' }, token);
+}
+
+export interface AnalyticsReport {
+  totalRevenuePaise: number;
+  totalOrders: number;
+  deliveredOrders: number;
+  cancelledOrders: number;
+  avgOrderValuePaise: number;
+  statusBreakdown: Record<string, number>;
+  topProducts: { productName: string; quantity: number; revenuePaise: number }[];
+}
+
+export function getAnalytics(token: string, range: string) {
+  return request<AnalyticsReport>(`/analytics?range=${encodeURIComponent(range)}`, {}, token);
+}
+
+export interface ReviewRecord {
+  id: string;
+  productId: string;
+  productName: string;
+  customerName: string;
+  customerPhone: string | null;
+  rating: number;
+  comment: string;
+  adminReply: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt: string;
+}
+
+export function listReviews(token: string) {
+  return request<ReviewRecord[]>('/reviews', {}, token);
+}
+
+export function updateReview(
+  token: string,
+  id: string,
+  payload: { status?: string; adminReply?: string | null },
+) {
+  return request<ReviewRecord>(`/reviews/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }, token);
+}
+
+export function deleteReview(token: string, id: string) {
+  return request(`/reviews/${id}`, { method: 'DELETE' }, token);
 }

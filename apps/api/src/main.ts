@@ -7,6 +7,7 @@ import { AuthService, AuthTokenPayload } from './modules/auth/auth.service';
 import { SettingsService } from './modules/settings/settings.service';
 import { CatalogueService } from './modules/catalogue/catalogue.service';
 import { OrdersService } from './modules/orders/orders.service';
+import { Phase1Service } from './modules/orders/phase1.service';
 
 export interface Env {
   DB: D1Database;
@@ -75,6 +76,7 @@ export default {
     const settingsService = app.get(SettingsService);
     const catalogueService = app.get(CatalogueService);
     const ordersService = app.get(OrdersService);
+    const phase1Service = new Phase1Service();
     const prisma = prismaService.createClient(env.DB);
 
     const url = new URL(request.url);
@@ -231,6 +233,146 @@ export default {
         }
       }
 
+      if (request.method === 'POST' && path === '/storefront/coupons/validate') {
+        const settings = await settingsService.getSettings(prisma);
+        if (!settings.couponsEnabled) {
+          return jsonResponse({ error: 'Coupons are disabled' }, 403, cors);
+        }
+        const body = (await request.json().catch(() => ({}))) as {
+          code?: string;
+          subtotalPaise?: number;
+        };
+        if (!body.code || typeof body.subtotalPaise !== 'number') {
+          return jsonResponse({ error: 'code and subtotalPaise are required' }, 400, cors);
+        }
+        return jsonResponse(
+          await phase1Service.validateCoupon(prisma, body.code, body.subtotalPaise),
+          200,
+          cors,
+        );
+      }
+
+      if (path === '/coupons' || path.startsWith('/coupons/')) {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        if (request.method === 'GET' && path === '/coupons') {
+          return jsonResponse(await phase1Service.listCoupons(prisma), 200, cors);
+        }
+        if (request.method === 'POST' && path === '/coupons') {
+          const body = (await request.json().catch(() => ({}))) as {
+            code?: string;
+            type?: string;
+            value?: number;
+            minOrderPaise?: number;
+            maxDiscountPaise?: number | null;
+            usageLimit?: number | null;
+            expiresAt?: string | null;
+            isActive?: boolean;
+          };
+          if (!body.code || typeof body.value !== 'number') {
+            return jsonResponse({ error: 'code and value are required' }, 400, cors);
+          }
+          return jsonResponse(
+            await phase1Service.createCoupon(prisma, {
+              code: body.code,
+              type: body.type ?? 'PERCENT',
+              value: body.value,
+              minOrderPaise: body.minOrderPaise,
+              maxDiscountPaise: body.maxDiscountPaise,
+              usageLimit: body.usageLimit,
+              expiresAt: body.expiresAt,
+              isActive: body.isActive,
+            }),
+            201,
+            cors,
+          );
+        }
+        const id = path.split('/')[2];
+        if (request.method === 'PATCH' && id) {
+          const body = (await request.json().catch(() => ({}))) as {
+            isActive?: boolean;
+            usageLimit?: number | null;
+            expiresAt?: string | null;
+          };
+          return jsonResponse(await phase1Service.updateCoupon(prisma, id, body), 200, cors);
+        }
+        if (request.method === 'DELETE' && id) {
+          return jsonResponse(await phase1Service.deleteCoupon(prisma, id), 200, cors);
+        }
+      }
+
+      if (request.method === 'GET' && path === '/analytics') {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        const range = url.searchParams.get('range') || '30d';
+        return jsonResponse(await phase1Service.getAnalytics(prisma, range), 200, cors);
+      }
+
+      if (path === '/storefront/reviews') {
+        if (request.method === 'GET') {
+          const productId = url.searchParams.get('productId');
+          if (!productId) return jsonResponse({ error: 'productId is required' }, 400, cors);
+          return jsonResponse(await phase1Service.listStorefrontReviews(prisma, productId), 200, cors);
+        }
+        if (request.method === 'POST') {
+          const body = (await request.json().catch(() => ({}))) as {
+            productId?: string;
+            productName?: string;
+            customerName?: string;
+            customerPhone?: string;
+            rating?: number;
+            comment?: string;
+          };
+          if (!body.productId || !body.productName || !body.customerName || !body.rating || !body.comment) {
+            return jsonResponse(
+              { error: 'productId, productName, customerName, rating, and comment are required' },
+              400,
+              cors,
+            );
+          }
+          return jsonResponse(
+            await phase1Service.createStorefrontReview(prisma, {
+              productId: body.productId,
+              productName: body.productName,
+              customerName: body.customerName,
+              customerPhone: body.customerPhone,
+              rating: body.rating,
+              comment: body.comment,
+            }),
+            201,
+            cors,
+          );
+        }
+      }
+
+      if (path === '/reviews' || path.startsWith('/reviews/')) {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        if (request.method === 'GET' && path === '/reviews') {
+          return jsonResponse(await phase1Service.listReviews(prisma), 200, cors);
+        }
+        const id = path.split('/')[2];
+        if (request.method === 'PATCH' && id) {
+          const body = (await request.json().catch(() => ({}))) as {
+            status?: string;
+            adminReply?: string | null;
+          };
+          return jsonResponse(await phase1Service.updateReview(prisma, id, body), 200, cors);
+        }
+        if (request.method === 'DELETE' && id) {
+          return jsonResponse(await phase1Service.deleteReview(prisma, id), 200, cors);
+        }
+      }
+
       if (request.method === 'GET' && path === '/inventory') {
         const session = await authenticate(request, authService, secret);
         if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
@@ -373,6 +515,7 @@ export default {
           manualUpiEnabled?: boolean;
           whatsappOrderEnabled?: boolean;
           returnEnabled?: boolean;
+          couponsEnabled?: boolean;
           variantTemplates?: string | null;
         };
         const updated = await settingsService.updateSettings(prisma, {
@@ -386,6 +529,7 @@ export default {
           manualUpiEnabled: body.manualUpiEnabled,
           whatsappOrderEnabled: body.whatsappOrderEnabled,
           returnEnabled: body.returnEnabled,
+          couponsEnabled: body.couponsEnabled,
           variantTemplates: body.variantTemplates,
         });
         return jsonResponse(updated, 200, cors);

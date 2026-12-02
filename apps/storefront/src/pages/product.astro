@@ -109,6 +109,27 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
       <p class="muted">Loading product...</p>
     </main>
 
+    <section class="container" style="margin-top:32px;padding-top:24px;border-top:1px solid #e2e8f0">
+      <h2 style="margin:0 0 12px;font-size:20px">Customer Reviews</h2>
+      <div id="reviewsSummary" class="muted" style="margin-bottom:14px;font-size:14px">Loading reviews...</div>
+      <div id="reviewsList" style="display:grid;gap:10px;margin-bottom:20px"></div>
+
+      <form id="reviewForm" style="display:grid;gap:10px;max-width:460px;background:#fff;padding:16px;border:1px solid #e2e8f0;border-radius:10px">
+        <strong style="font-size:15px">Write a Review</strong>
+        <input id="revName" required placeholder="Your Name *" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px" />
+        <select id="revRating" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px">
+          <option value="5">★★★★★ (5/5)</option>
+          <option value="4">★★★★☆ (4/5)</option>
+          <option value="3">★★★☆☆ (3/5)</option>
+          <option value="2">★★☆☆☆ (2/5)</option>
+          <option value="1">★☆☆☆☆ (1/5)</option>
+        </select>
+        <textarea id="revComment" required rows="3" placeholder="Share your experience..." style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px"></textarea>
+        <button type="submit" style="padding:9px 14px;border:none;border-radius:6px;background:#2563eb;color:#fff;font-weight:600;cursor:pointer">Submit Review</button>
+        <div id="revMsg" style="font-size:13px"></div>
+      </form>
+    </section>
+
     <script>
       const root = document.getElementById('app');
       const apiBase = root?.getAttribute('data-api') || 'http://127.0.0.1:8787';
@@ -324,6 +345,61 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
           .catch((err) => {
             if (root) root.innerHTML = `<p style="color:#dc2626">Failed to load product: ${escapeHtml(err.message)}</p>`;
           });
+
+        async function loadReviews() {
+          const sumEl = document.getElementById('reviewsSummary');
+          const listEl = document.getElementById('reviewsList');
+          if (!sumEl || !listEl) return;
+          try {
+            const res = await fetch(`${apiBase}/storefront/reviews?productId=${encodeURIComponent(productId)}`);
+            const data = await res.json();
+            sumEl.textContent = data.totalCount > 0
+              ? `★ ${data.averageRating} / 5 (${data.totalCount} review${data.totalCount > 1 ? 's' : ''})`
+              : 'No reviews yet. Be the first to review!';
+            listEl.innerHTML = (data.reviews || []).map((r) => `
+              <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px">
+                <div style="display:flex;justify-content:space-between;font-size:13px">
+                  <strong>${escapeHtml(r.customerName)}</strong>
+                  <span style="color:#d97706">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
+                </div>
+                <p style="margin:6px 0 0;font-size:14px">${escapeHtml(r.comment)}</p>
+                ${r.adminReply ? `<div style="margin-top:8px;padding:8px;background:#f8fafc;border-radius:6px;font-size:12px"><strong>Store Reply:</strong> ${escapeHtml(r.adminReply)}</div>` : ''}
+              </div>
+            `).join('');
+          } catch {
+            sumEl.textContent = '';
+          }
+        }
+        loadReviews();
+
+        document.getElementById('reviewForm')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const msgEl = document.getElementById('revMsg');
+          const customerName = document.getElementById('revName')?.value?.trim();
+          const rating = Number(document.getElementById('revRating')?.value || 5);
+          const comment = document.getElementById('revComment')?.value?.trim();
+          if (!customerName || !comment || !msgEl) return;
+          try {
+            const res = await fetch(`${apiBase}/storefront/reviews`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                productId,
+                productName: product?.name || 'Product',
+                customerName,
+                rating,
+                comment,
+              }),
+            });
+            if (!res.ok) throw new Error('Failed to submit review');
+            msgEl.style.color = '#16a34a';
+            msgEl.textContent = 'Review submitted! It will appear once approved by Admin.';
+            e.target.reset();
+          } catch (err) {
+            msgEl.style.color = '#dc2626';
+            msgEl.textContent = err.message;
+          }
+        });
       }
     </script>
   </body>

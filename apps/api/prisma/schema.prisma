@@ -28,6 +28,7 @@ model ModuleSettings {
   codEnabled           Boolean  @default(true)
   manualUpiEnabled     Boolean  @default(false)
   whatsappOrderEnabled Boolean  @default(false)
+  couponsEnabled       Boolean  @default(true)
   returnEnabled        Boolean  @default(false)
   paymentConfig        String?
   variantTemplates     String?
@@ -129,6 +130,8 @@ model Order {
   trackingNumber  String?
   notes           String?
   totalPaise      Int
+  couponCode      String?
+  discountPaise   Int      @default(0)
   items           OrderItem[]
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
@@ -160,6 +163,35 @@ model ReturnRequest {
   reason        String
   adminNotes    String?
   status        String   @default("REQUESTED") // REQUESTED | APPROVED | PICKED_UP | REFUNDED | REJECTED
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Coupon {
+  id               String    @id @default(cuid())
+  code             String    @unique
+  type             String    @default("PERCENT") // PERCENT | FLAT
+  value            Int       // percentage (e.g. 10) or paise (e.g. 20000 for Rs 200)
+  minOrderPaise    Int       @default(0)
+  maxDiscountPaise Int?
+  usageLimit       Int?
+  usedCount        Int       @default(0)
+  expiresAt        DateTime?
+  isActive         Boolean   @default(true)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
+model Review {
+  id            String   @id @default(cuid())
+  productId     String
+  productName   String
+  customerName  String
+  customerPhone String?
+  rating        Int
+  comment       String
+  adminReply    String?
+  status        String   @default("PENDING") // PENDING | APPROVED | REJECTED
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 }

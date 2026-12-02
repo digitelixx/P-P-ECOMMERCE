@@ -164,7 +164,17 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
               `,
               )
               .join('')}
-            <div style="font-size:16px;font-weight:700;text-align:right">Total: ₹${(totalPaise / 100).toFixed(2)}</div>
+            <div style="font-size:16px;font-weight:700;text-align:right">
+              Subtotal: ₹${(totalPaise / 100).toFixed(2)}
+              <span id="discountLine" style="display:none;color:#16a34a;margin-left:10px"></span>
+            </div>
+            ${settings?.couponsEnabled ? `
+              <div style="display:flex;gap:8px;margin-top:10px;justify-content:flex-end;align-items:center">
+                <input type="text" id="couponInput" placeholder="Coupon code (e.g. SAVE10)" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;width:190px" />
+                <button type="button" id="applyCouponBtn" style="padding:7px 14px;border-radius:6px;border:none;background:#0f172a;color:#fff;font-weight:600;font-size:13px;cursor:pointer">Apply</button>
+                <span id="couponMsg" style="font-size:12px"></span>
+              </div>
+            ` : ''}
           </div>
 
           <form id="checkoutForm" class="card">
@@ -224,6 +234,31 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
         }
         pSelect?.addEventListener('change', toggleUpi);
         toggleUpi();
+
+        document.getElementById('applyCouponBtn')?.addEventListener('click', async () => {
+          const code = document.getElementById('couponInput')?.value?.trim();
+          const msg = document.getElementById('couponMsg');
+          const discEl = document.getElementById('discountLine');
+          if (!code || !msg || !discEl) return;
+          msg.textContent = 'Checking...';
+          try {
+            const res = await fetch(`${apiBase}/storefront/coupons/validate`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ code, subtotalPaise: totalPaise }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Invalid coupon');
+            msg.style.color = '#16a34a';
+            msg.textContent = `Applied ${data.code}!`;
+            discEl.style.display = 'inline';
+            discEl.textContent = `Discount: -₹${(data.discountPaise / 100).toFixed(2)} | Final: ₹${(data.finalTotalPaise / 100).toFixed(2)}`;
+          } catch (err) {
+            msg.style.color = '#dc2626';
+            msg.textContent = err.message;
+            discEl.style.display = 'none';
+          }
+        });
 
         document.getElementById('checkoutForm')?.addEventListener('submit', async (e) => {
           e.preventDefault();

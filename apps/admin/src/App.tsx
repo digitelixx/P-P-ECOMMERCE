@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Boxes, CreditCard, FolderTree, LogOut, RotateCcw, ShieldCheck, ShoppingBag, Sliders, Users } from 'lucide-react';
+import { BarChart3, Boxes, CreditCard, FolderTree, LogOut, RotateCcw, ShieldCheck, ShoppingBag, Sliders, Star, Tag, Users } from 'lucide-react';
 import {
   AuthUser,
   ModuleSettings,
@@ -13,9 +13,12 @@ import {
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { CustomersDashboard } from './pages/admin/CustomersDashboard';
 import { InventoryDashboard } from './pages/admin/InventoryDashboard';
+import { AnalyticsDashboard } from './pages/admin/AnalyticsDashboard';
+import { CouponsDashboard } from './pages/admin/CouponsDashboard';
 import { OrdersDashboard } from './pages/admin/OrdersDashboard';
 import { PaymentSettings } from './pages/admin/PaymentSettings';
 import { ReturnsDashboard } from './pages/admin/ReturnsDashboard';
+import { ReviewsDashboard } from './pages/admin/ReviewsDashboard';
 
 export function App() {
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
@@ -39,7 +42,7 @@ export function App() {
   const [tplName, setTplName] = useState('');
   const [tplType, setTplType] = useState<'dropdown' | 'radio' | 'checkbox' | 'text'>('dropdown');
   const [tplValues, setTplValues] = useState('');
-  const [adminSection, setAdminSection] = useState<'catalogue' | 'inventory' | 'orders' | 'returns' | 'customers' | 'payments'>('catalogue');
+  const [adminSection, setAdminSection] = useState<'catalogue' | 'inventory' | 'orders' | 'returns' | 'customers' | 'coupons' | 'reviews' | 'analytics' | 'payments'>('catalogue');
   const [confirmDisable, setConfirmDisable] = useState<{
     key:
       | 'superCategoryEnabled'
@@ -50,7 +53,8 @@ export function App() {
       | 'codEnabled'
       | 'manualUpiEnabled'
       | 'whatsappOrderEnabled'
-      | 'returnEnabled';
+      | 'returnEnabled'
+      | 'couponsEnabled';
     label: string;
   } | null>(null);
 
@@ -123,7 +127,8 @@ export function App() {
       | 'codEnabled'
       | 'manualUpiEnabled'
       | 'whatsappOrderEnabled'
-      | 'returnEnabled',
+      | 'returnEnabled'
+      | 'couponsEnabled',
     nextValue: boolean,
   ) {
     if (!token || !settings) return;
@@ -393,6 +398,71 @@ export function App() {
               </button>
             )}
 
+            {settings?.couponsEnabled && (
+              <button
+                type="button"
+                onClick={() => setAdminSection('coupons')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: adminSection === 'coupons' ? '#eff6ff' : 'transparent',
+                  color: adminSection === 'coupons' ? 'var(--accent)' : 'var(--ink)',
+                  fontWeight: adminSection === 'coupons' ? 600 : 500,
+                  fontSize: 14,
+                  textAlign: 'left',
+                }}
+              >
+                <Tag size={16} />
+                <span>Coupons</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setAdminSection('reviews')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '9px 12px',
+                borderRadius: 8,
+                border: 'none',
+                background: adminSection === 'reviews' ? '#eff6ff' : 'transparent',
+                color: adminSection === 'reviews' ? 'var(--accent)' : 'var(--ink)',
+                fontWeight: adminSection === 'reviews' ? 600 : 500,
+                fontSize: 14,
+                textAlign: 'left',
+              }}
+            >
+              <Star size={16} />
+              <span>Reviews</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAdminSection('analytics')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '9px 12px',
+                borderRadius: 8,
+                border: 'none',
+                background: adminSection === 'analytics' ? '#eff6ff' : 'transparent',
+                color: adminSection === 'analytics' ? 'var(--accent)' : 'var(--ink)',
+                fontWeight: adminSection === 'analytics' ? 600 : 500,
+                fontSize: 14,
+                textAlign: 'left',
+              }}
+            >
+              <BarChart3 size={16} />
+              <span>Analytics</span>
+            </button>
+
             {settings &&
               (settings.onlinePaymentEnabled ||
                 settings.codEnabled ||
@@ -505,6 +575,18 @@ export function App() {
 
           {settings && !isSuperAdmin && adminSection === 'returns' && (
             <ReturnsDashboard token={token} />
+          )}
+
+          {settings && !isSuperAdmin && adminSection === 'coupons' && (
+            <CouponsDashboard token={token} />
+          )}
+
+          {settings && !isSuperAdmin && adminSection === 'reviews' && (
+            <ReviewsDashboard token={token} />
+          )}
+
+          {settings && !isSuperAdmin && adminSection === 'analytics' && (
+            <AnalyticsDashboard token={token} />
           )}
 
           {settings && !isSuperAdmin && adminSection === 'customers' && (
@@ -830,6 +912,48 @@ export function App() {
                   }}
                 >
                   {savingKey === 'returnEnabled' ? 'Saving...' : settings.returnEnabled ? 'Enabled' : 'Disabled'}
+                </button>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--card)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: 20,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 15 }}>Coupons &amp; Discounts</div>
+                  <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 2 }}>
+                    Allow Admin to create promo codes and let customers apply coupons at checkout.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingKey === 'couponsEnabled'}
+                  onClick={() => {
+                    if (settings.couponsEnabled) {
+                      setConfirmDisable({ key: 'couponsEnabled', label: 'Coupons & Discounts' });
+                    } else {
+                      handleToggle('couponsEnabled', true);
+                    }
+                  }}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: 6,
+                    border: '1px solid var(--border)',
+                    background: settings.couponsEnabled ? 'var(--accent)' : '#f3f4f6',
+                    color: settings.couponsEnabled ? '#fff' : 'var(--ink)',
+                    fontWeight: 600,
+                    minWidth: 96,
+                    fontSize: 13,
+                  }}
+                >
+                  {savingKey === 'couponsEnabled' ? 'Saving...' : settings.couponsEnabled ? 'Enabled' : 'Disabled'}
                 </button>
               </div>
             </div>

@@ -12,6 +12,7 @@ export interface ModuleSettingsDto {
   manualUpiEnabled: boolean;
   whatsappOrderEnabled: boolean;
   returnEnabled: boolean;
+  couponsEnabled: boolean;
   paymentConfig: string | null;
   variantTemplates: string | null;
   updatedAt: string;
@@ -45,6 +46,7 @@ export class SettingsService {
       manualUpiEnabled: row.manualUpiEnabled,
       whatsappOrderEnabled: row.whatsappOrderEnabled,
       returnEnabled: row.returnEnabled,
+      couponsEnabled: row.couponsEnabled,
       paymentConfig: row.paymentConfig ?? null,
       variantTemplates: row.variantTemplates ?? null,
       updatedAt: row.updatedAt.toISOString(),
@@ -100,6 +102,7 @@ export class SettingsService {
     if (typeof input.manualUpiEnabled === 'boolean') data.manualUpiEnabled = input.manualUpiEnabled;
     if (typeof input.whatsappOrderEnabled === 'boolean') data.whatsappOrderEnabled = input.whatsappOrderEnabled;
     if (typeof input.returnEnabled === 'boolean') data.returnEnabled = input.returnEnabled;
+    if (typeof input.couponsEnabled === 'boolean') data.couponsEnabled = input.couponsEnabled;
     if (input.paymentConfig !== undefined) data.paymentConfig = input.paymentConfig;
     if (input.variantTemplates !== undefined) data.variantTemplates = input.variantTemplates;
 
@@ -126,6 +129,7 @@ export class SettingsService {
       manualUpiEnabled: row.manualUpiEnabled,
       whatsappOrderEnabled: row.whatsappOrderEnabled,
       returnEnabled: row.returnEnabled,
+      couponsEnabled: row.couponsEnabled,
       paymentConfig: row.paymentConfig ?? null,
       variantTemplates: row.variantTemplates ?? null,
       updatedAt: row.updatedAt.toISOString(),
