@@ -216,6 +216,8 @@ export class CatalogueService {
       sku?: string | null;
       stock?: number;
       isActive?: boolean;
+      isReturnable?: boolean;
+      returnWindowDays?: number;
       categoryId?: string | null;
       seriesId?: string | null;
     },
@@ -236,6 +238,8 @@ export class CatalogueService {
         sku: input.sku?.trim() || null,
         stock: Math.max(0, Math.round(input.stock ?? 0)),
         isActive: input.isActive ?? true,
+        isReturnable: input.isReturnable ?? true,
+        returnWindowDays: Math.max(1, Math.round(input.returnWindowDays ?? 7)),
         categoryId: input.categoryId || null,
         seriesId: input.seriesId || null,
       },
@@ -255,6 +259,8 @@ export class CatalogueService {
       sku?: string | null;
       stock?: number;
       isActive?: boolean;
+      isReturnable?: boolean;
+      returnWindowDays?: number;
       categoryId?: string | null;
       seriesId?: string | null;
     },
@@ -276,6 +282,8 @@ export class CatalogueService {
         sku: input.sku?.trim() || null,
         stock: Math.max(0, Math.round(input.stock ?? 0)),
         isActive: input.isActive ?? true,
+        isReturnable: input.isReturnable ?? true,
+        returnWindowDays: Math.max(1, Math.round(input.returnWindowDays ?? 7)),
         categoryId: input.categoryId || null,
         seriesId: input.seriesId || null,
       },
@@ -359,5 +367,64 @@ export class CatalogueService {
   }
   deleteVariant(prisma: PrismaClient, id: string) {
     return prisma.variant.delete({ where: { id } });
+  }
+
+  async listInventory(prisma: PrismaClient) {
+    const [products, variants] = await Promise.all([
+      prisma.product.findMany({
+        include: { variants: { select: { id: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.variant.findMany({
+        include: { product: { select: { id: true, name: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+
+    const items: {
+      id: string;
+      type: 'product' | 'variant';
+      name: string;
+      productName: string;
+      sku: string | null;
+      stock: number;
+      isActive: boolean;
+    }[] = [];
+
+    for (const p of products) {
+      if (p.variants.length === 0) {
+        items.push({
+          id: p.id,
+          type: 'product',
+          name: p.name,
+          productName: p.name,
+          sku: p.sku,
+          stock: p.stock,
+          isActive: p.isActive,
+        });
+      }
+    }
+
+    for (const v of variants) {
+      items.push({
+        id: v.id,
+        type: 'variant',
+        name: v.name,
+        productName: v.product.name,
+        sku: v.sku,
+        stock: v.stock,
+        isActive: v.isActive,
+      });
+    }
+
+    return items;
+  }
+
+  adjustInventory(prisma: PrismaClient, type: 'product' | 'variant', id: string, stock: number) {
+    const safeStock = Math.max(0, Math.floor(Number(stock || 0)));
+    if (type === 'variant') {
+      return prisma.variant.update({ where: { id }, data: { stock: safeStock } });
+    }
+    return prisma.product.update({ where: { id }, data: { stock: safeStock } });
   }
 }

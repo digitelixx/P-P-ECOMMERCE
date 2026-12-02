@@ -28,6 +28,7 @@ model ModuleSettings {
   codEnabled           Boolean  @default(true)
   manualUpiEnabled     Boolean  @default(false)
   whatsappOrderEnabled Boolean  @default(false)
+  returnEnabled        Boolean  @default(false)
   paymentConfig        String?
   variantTemplates     String?
   updatedAt            DateTime @updatedAt
@@ -87,6 +88,8 @@ model Product {
   sku                 String?
   stock               Int       @default(0)
   isActive            Boolean   @default(true)
+  isReturnable        Boolean   @default(true)
+  returnWindowDays    Int       @default(7)
   categoryId          String?
   category            Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   seriesId            String?
@@ -110,4 +113,53 @@ model Variant {
   isActive            Boolean  @default(true)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
+}
+
+model Order {
+  id              String      @id @default(cuid())
+  orderNumber     String      @unique
+  customerName    String
+  customerPhone   String
+  customerEmail   String?
+  shippingAddress String
+  paymentMethod   String      // COD | MANUAL_UPI | ONLINE | WHATSAPP
+  paymentStatus   String      @default("PENDING") // PENDING | PAID
+  utrNumber       String?
+  orderStatus     String      @default("PENDING") // PENDING | CONFIRMED | SHIPPED | DELIVERED | CANCELLED
+  trackingNumber  String?
+  notes           String?
+  totalPaise      Int
+  items           OrderItem[]
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+
+model OrderItem {
+  id             String  @id @default(cuid())
+  orderId        String
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String
+  variantId      String?
+  productName    String
+  variantName    String?
+  unitPricePaise Int
+  quantity       Int
+}
+
+model ReturnRequest {
+  id            String   @id @default(cuid())
+  orderId       String
+  orderNumber   String
+  customerName  String
+  customerPhone String
+  productId     String
+  productName   String
+  variantId     String?
+  variantName   String?
+  quantity      Int      @default(1)
+  reason        String
+  adminNotes    String?
+  status        String   @default("REQUESTED") // REQUESTED | APPROVED | PICKED_UP | REFUNDED | REJECTED
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }

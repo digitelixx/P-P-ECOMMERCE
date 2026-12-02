@@ -16,6 +16,7 @@ export interface ModuleSettings {
   codEnabled: boolean;
   manualUpiEnabled: boolean;
   whatsappOrderEnabled: boolean;
+  returnEnabled: boolean;
   paymentConfig?: string | null;
   variantTemplates?: string | null;
   updatedAt: string;
@@ -96,6 +97,8 @@ export interface CatalogueItem {
   sku?: string | null;
   attributes?: string | null;
   stock?: number;
+  isReturnable?: boolean;
+  returnWindowDays?: number;
   isActive?: boolean;
   sortOrder?: number;
   superCategoryId?: string | null;
@@ -137,6 +140,113 @@ export function deleteCatalogue(token: string, resource: string, id: string) {
   return request<{ deleted: boolean }>(
     `/catalogue/${resource}/${id}`,
     { method: 'DELETE' },
+    token,
+  );
+}
+
+export interface OrderItemRecord {
+  id: string;
+  productId: string;
+  variantId?: string | null;
+  productName: string;
+  variantName?: string | null;
+  unitPricePaise: number;
+  quantity: number;
+}
+
+export interface OrderRecord {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string | null;
+  shippingAddress: string;
+  paymentMethod: string;
+  paymentStatus: string;
+  utrNumber?: string | null;
+  orderStatus: string;
+  trackingNumber?: string | null;
+  notes?: string | null;
+  totalPaise: number;
+  items: OrderItemRecord[];
+  createdAt: string;
+}
+
+export function listOrders(token: string) {
+  return request<OrderRecord[]>('/orders', {}, token);
+}
+
+export interface CustomerRecord {
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string | null;
+  shippingAddress: string;
+  orderCount: number;
+  totalSpentPaise: number;
+  lastOrderAt: string;
+}
+
+export function listCustomers(token: string) {
+  return request<CustomerRecord[]>('/customers', {}, token);
+}
+
+export interface InventoryItemRecord {
+  id: string;
+  type: 'product' | 'variant';
+  name: string;
+  productName: string;
+  sku?: string | null;
+  stock: number;
+  isActive: boolean;
+}
+
+export function listInventory(token: string) {
+  return request<InventoryItemRecord[]>('/inventory', {}, token);
+}
+
+export function adjustInventory(
+  token: string,
+  payload: { type: 'product' | 'variant'; id: string; stock: number },
+) {
+  return request('/inventory/adjust', { method: 'PATCH', body: JSON.stringify(payload) }, token);
+}
+
+export function updateOrder(
+  token: string,
+  id: string,
+  payload: { orderStatus?: string; paymentStatus?: string; trackingNumber?: string | null; notes?: string | null },
+) {
+  return request<OrderRecord>(
+    `/orders/${id}`,
+    { method: 'PATCH', body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export interface ReturnRecord {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  productName: string;
+  reason: string;
+  adminNotes?: string | null;
+  status: string;
+  createdAt: string;
+}
+
+export function listReturns(token: string) {
+  return request<ReturnRecord[]>('/returns', {}, token);
+}
+
+export function updateReturnStatus(
+  token: string,
+  id: string,
+  payload: { status?: string; adminNotes?: string | null },
+) {
+  return request<ReturnRecord>(
+    `/returns/${id}`,
+    { method: 'PATCH', body: JSON.stringify(payload) },
     token,
   );
 }

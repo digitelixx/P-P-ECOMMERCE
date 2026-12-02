@@ -6,6 +6,7 @@ import { PrismaService } from './database/prisma.service';
 import { AuthService, AuthTokenPayload } from './modules/auth/auth.service';
 import { SettingsService } from './modules/settings/settings.service';
 import { CatalogueService } from './modules/catalogue/catalogue.service';
+import { OrdersService } from './modules/orders/orders.service';
 
 export interface Env {
   DB: D1Database;
@@ -73,6 +74,7 @@ export default {
     const authService = app.get(AuthService);
     const settingsService = app.get(SettingsService);
     const catalogueService = app.get(CatalogueService);
+    const ordersService = app.get(OrdersService);
     const prisma = prismaService.createClient(env.DB);
 
     const url = new URL(request.url);
@@ -132,6 +134,161 @@ export default {
           200,
           cors,
         );
+      }
+
+      if (request.method === 'POST' && path === '/storefront/orders') {
+        const body = (await request.json().catch(() => ({}))) as {
+          customerName?: string;
+          customerPhone?: string;
+          customerEmail?: string | null;
+          shippingAddress?: string;
+          paymentMethod?: 'COD' | 'MANUAL_UPI' | 'ONLINE' | 'WHATSAPP';
+          utrNumber?: string | null;
+          items?: { productId: string; variantId?: string | null; quantity: number }[];
+        };
+        if (!body.customerName?.trim() || !body.customerPhone?.trim() || !body.shippingAddress?.trim()) {
+          return jsonResponse({ error: 'Name, phone, and shipping address are required' }, 400, cors);
+        }
+        const settings = await settingsService.getSettings(prisma);
+        const method = body.paymentMethod;
+        if (
+          (method === 'COD' && !settings.codEnabled) ||
+          (method === 'MANUAL_UPI' && !settings.manualUpiEnabled) ||
+          (method === 'ONLINE' && !settings.onlinePaymentEnabled) ||
+          (method === 'WHATSAPP' && !settings.whatsappOrderEnabled) ||
+          !method
+        ) {
+          return jsonResponse({ error: 'Selected payment method is not enabled' }, 403, cors);
+        }
+        if (method === 'MANUAL_UPI' && !body.utrNumber?.trim()) {
+          return jsonResponse({ error: 'UTR / Transaction Reference is required for Manual UPI' }, 400, cors);
+        }
+        const order = await ordersService.createOrder(prisma, {
+          customerName: body.customerName,
+          customerPhone: body.customerPhone,
+          customerEmail: body.customerEmail,
+          shippingAddress: body.shippingAddress,
+          paymentMethod: method,
+          utrNumber: body.utrNumber,
+          items: body.items || [],
+        });
+        return jsonResponse(order, 201, cors);
+      }
+
+      if (request.method === 'POST' && path === '/storefront/returns') {
+        const settings = await settingsService.getSettings(prisma);
+        if (!settings.returnEnabled) {
+          return jsonResponse({ error: 'Return Management is disabled' }, 403, cors);
+        }
+        const body = (await request.json().catch(() => ({}))) as {
+          orderNumber?: string;
+          customerPhone?: string;
+          productName?: string;
+          reason?: string;
+        };
+        if (!body.orderNumber?.trim() || !body.customerPhone?.trim() || !body.reason?.trim()) {
+          return jsonResponse({ error: 'Order #, phone, and reason are required' }, 400, cors);
+        }
+        return jsonResponse(
+          await ordersService.createReturn(prisma, {
+            orderNumber: body.orderNumber,
+            customerPhone: body.customerPhone,
+            productName: body.productName,
+            reason: body.reason,
+          }),
+          201,
+          cors,
+        );
+      }
+
+      if (path === '/returns' || path.startsWith('/returns/')) {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        const settings = await settingsService.getSettings(prisma);
+        if (!settings.returnEnabled) {
+          return jsonResponse({ error: 'Return Management is disabled' }, 403, cors);
+        }
+        if (request.method === 'GET' && path === '/returns') {
+          return jsonResponse(await ordersService.listReturns(prisma), 200, cors);
+        }
+        const id = path.split('/')[2];
+        if (request.method === 'PATCH' && id) {
+          const body = (await request.json().catch(() => ({}))) as {
+            status?: string;
+            adminNotes?: string | null;
+          };
+          if (!body.status && body.adminNotes === undefined) {
+            return jsonResponse({ error: 'status or adminNotes is required' }, 400, cors);
+          }
+          return jsonResponse(
+            await ordersService.updateReturnStatus(prisma, id, body.status, body.adminNotes),
+            200,
+            cors,
+          );
+        }
+      }
+
+      if (request.method === 'GET' && path === '/inventory') {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        return jsonResponse(await catalogueService.listInventory(prisma), 200, cors);
+      }
+
+      if (request.method === 'PATCH' && path === '/inventory/adjust') {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        const body = (await request.json().catch(() => ({}))) as {
+          type?: 'product' | 'variant';
+          id?: string;
+          stock?: number;
+        };
+        if (!body.type || !body.id || typeof body.stock !== 'number') {
+          return jsonResponse({ error: 'type, id, and stock are required' }, 400, cors);
+        }
+        return jsonResponse(
+          await catalogueService.adjustInventory(prisma, body.type, body.id, body.stock),
+          200,
+          cors,
+        );
+      }
+
+      if (request.method === 'GET' && path === '/customers') {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        return jsonResponse(await ordersService.listCustomers(prisma), 200, cors);
+      }
+
+      if (path === '/orders' || path.startsWith('/orders/')) {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        if (request.method === 'GET' && path === '/orders') {
+          return jsonResponse(await ordersService.listOrders(prisma), 200, cors);
+        }
+        const id = path.split('/')[2];
+        if (request.method === 'PATCH' && id) {
+          const body = (await request.json().catch(() => ({}))) as {
+            orderStatus?: string;
+            paymentStatus?: string;
+            trackingNumber?: string | null;
+            notes?: string | null;
+          };
+          return jsonResponse(await ordersService.updateOrder(prisma, id, body), 200, cors);
+        }
       }
 
       if (request.method === 'POST' && path === '/auth/setup-super-admin') {
@@ -215,6 +372,7 @@ export default {
           codEnabled?: boolean;
           manualUpiEnabled?: boolean;
           whatsappOrderEnabled?: boolean;
+          returnEnabled?: boolean;
           variantTemplates?: string | null;
         };
         const updated = await settingsService.updateSettings(prisma, {
@@ -227,6 +385,7 @@ export default {
           codEnabled: body.codEnabled,
           manualUpiEnabled: body.manualUpiEnabled,
           whatsappOrderEnabled: body.whatsappOrderEnabled,
+          returnEnabled: body.returnEnabled,
           variantTemplates: body.variantTemplates,
         });
         return jsonResponse(updated, 200, cors);

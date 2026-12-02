@@ -1,0 +1,159 @@
+---
+const title = 'Request a Return — P&P Store';
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: #f8fafc;
+        color: #0f172a;
+      }
+      .wrap {
+        max-width: 540px;
+        margin: 48px auto;
+        padding: 24px;
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+      }
+      p.sub {
+        margin: 0 0 20px;
+        color: #64748b;
+        font-size: 14px;
+      }
+      form {
+        display: grid;
+        gap: 12px;
+      }
+      label {
+        display: grid;
+        gap: 4px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      input,
+      textarea {
+        padding: 9px 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font-size: 14px;
+        font-family: inherit;
+      }
+      button {
+        padding: 10px 16px;
+        border: none;
+        border-radius: 8px;
+        background: #2563eb;
+        color: #fff;
+        font-weight: 600;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+      .msg {
+        margin-top: 12px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        font-size: 13px;
+        display: none;
+      }
+      .msg.ok {
+        display: block;
+        background: #f0fdf4;
+        border: 1px solid #bbf7d0;
+        color: #166534;
+      }
+      .msg.err {
+        display: block;
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #b91c1c;
+      }
+      a.back {
+        display: inline-block;
+        margin-top: 16px;
+        font-size: 13px;
+        color: #2563eb;
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <h1>Request a Return</h1>
+      <p class="sub">
+        Enter your delivered order details below to submit a return request.
+      </p>
+
+      <form id="returnForm">
+        <label>
+          Order Number *
+          <input name="orderNumber" required placeholder="e.g. ORD-1700000000" />
+        </label>
+        <label>
+          Phone Number *
+          <input name="customerPhone" required placeholder="Phone used at checkout" />
+        </label>
+        <label>
+          Product Name (optional)
+          <input name="productName" placeholder="Leave blank for primary item" />
+        </label>
+        <label>
+          Reason for Return *
+          <textarea name="reason" required rows="3" placeholder="Describe the issue..."></textarea>
+        </label>
+        <button type="submit" id="submitBtn">Submit Return Request</button>
+      </form>
+
+      <div id="statusMsg" class="msg"></div>
+      <a class="back" href="/">← Back to Store</a>
+    </main>
+
+    <script>
+      const form = document.getElementById('returnForm') as HTMLFormElement;
+      const btn = document.getElementById('submitBtn') as HTMLButtonElement;
+      const msg = document.getElementById('statusMsg') as HTMLDivElement;
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        btn.disabled = true;
+        msg.className = 'msg';
+        msg.textContent = '';
+
+        const data = Object.fromEntries(new FormData(form).entries());
+        try {
+          const res = await fetch('/api/storefront/returns', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data),
+          });
+          const json = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            throw new Error(json.error || `Request failed (${res.status})`);
+          }
+          msg.className = 'msg ok';
+          msg.textContent = 'Return request submitted! Our team will review it shortly.';
+          form.reset();
+        } catch (err) {
+          msg.className = 'msg err';
+          msg.textContent = (err as Error).message;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>

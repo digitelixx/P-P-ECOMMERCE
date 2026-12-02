@@ -62,6 +62,8 @@ export function AdminDashboard({
   const [sku, setSku] = useState('');
   const [options, setOptions] = useState<{ key: string; value: string }[]>([]);
   const [stock, setStock] = useState('');
+  const [isReturnable, setIsReturnable] = useState(true);
+  const [returnWindowDays, setReturnWindowDays] = useState('7');
   const [sortOrder, setSortOrder] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [superCategoryId, setSuperCategoryId] = useState('');
@@ -111,6 +113,8 @@ export function AdminDashboard({
     setSku('');
     setOptions([]);
     setStock('');
+    setIsReturnable(true);
+    setReturnWindowDays('7');
     setSortOrder('');
     setIsActive(true);
   }
@@ -173,6 +177,8 @@ export function AdminDashboard({
       setOptions([]);
     }
     setStock(typeof item.stock === 'number' ? String(item.stock) : '0');
+    setIsReturnable(item.isReturnable ?? true);
+    setReturnWindowDays(typeof item.returnWindowDays === 'number' ? String(item.returnWindowDays) : '7');
     setSortOrder(typeof item.sortOrder === 'number' ? String(item.sortOrder) : '0');
     setIsActive(item.isActive ?? true);
     setSuperCategoryId(item.superCategoryId || '');
@@ -213,6 +219,8 @@ export function AdminDashboard({
         payload.compareAtPricePaise = compareAtRupees ? Math.round(Number(compareAtRupees) * 100) : null;
         payload.sku = sku.trim() || null;
         payload.stock = Number(stock || 0);
+        payload.isReturnable = isReturnable;
+        payload.returnWindowDays = Number(returnWindowDays || 7);
         payload.categoryId = categoryId || null;
         payload.seriesId = seriesId || null;
       }
@@ -1076,6 +1084,27 @@ export function AdminDashboard({
                   placeholder="Stock (e.g. 10)"
                   style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 6 }}
                 />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                    <input
+                      type="checkbox"
+                      checked={isReturnable}
+                      onChange={(e) => setIsReturnable(e.target.checked)}
+                    />
+                    Returnable
+                  </label>
+                  {isReturnable && (
+                    <input
+                      type="number"
+                      min="1"
+                      max="90"
+                      value={returnWindowDays}
+                      onChange={(e) => setReturnWindowDays(e.target.value)}
+                      placeholder="Return window (days)"
+                      style={{ padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 6, width: 170, fontSize: 13 }}
+                    />
+                  )}
+                </div>
                 <input
                   type="number"
                   required

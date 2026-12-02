@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { CreditCard, FolderTree, LogOut, ShieldCheck, Sliders } from 'lucide-react';
+import { Boxes, CreditCard, FolderTree, LogOut, RotateCcw, ShieldCheck, ShoppingBag, Sliders, Users } from 'lucide-react';
 import {
   AuthUser,
   ModuleSettings,
@@ -11,7 +11,11 @@ import {
   updateSettings,
 } from './lib/api';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
+import { CustomersDashboard } from './pages/admin/CustomersDashboard';
+import { InventoryDashboard } from './pages/admin/InventoryDashboard';
+import { OrdersDashboard } from './pages/admin/OrdersDashboard';
 import { PaymentSettings } from './pages/admin/PaymentSettings';
+import { ReturnsDashboard } from './pages/admin/ReturnsDashboard';
 
 export function App() {
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
@@ -35,7 +39,7 @@ export function App() {
   const [tplName, setTplName] = useState('');
   const [tplType, setTplType] = useState<'dropdown' | 'radio' | 'checkbox' | 'text'>('dropdown');
   const [tplValues, setTplValues] = useState('');
-  const [adminSection, setAdminSection] = useState<'catalogue' | 'payments'>('catalogue');
+  const [adminSection, setAdminSection] = useState<'catalogue' | 'inventory' | 'orders' | 'returns' | 'customers' | 'payments'>('catalogue');
   const [confirmDisable, setConfirmDisable] = useState<{
     key:
       | 'superCategoryEnabled'
@@ -45,7 +49,8 @@ export function App() {
       | 'onlinePaymentEnabled'
       | 'codEnabled'
       | 'manualUpiEnabled'
-      | 'whatsappOrderEnabled';
+      | 'whatsappOrderEnabled'
+      | 'returnEnabled';
     label: string;
   } | null>(null);
 
@@ -117,7 +122,8 @@ export function App() {
       | 'onlinePaymentEnabled'
       | 'codEnabled'
       | 'manualUpiEnabled'
-      | 'whatsappOrderEnabled',
+      | 'whatsappOrderEnabled'
+      | 'returnEnabled',
     nextValue: boolean,
   ) {
     if (!token || !settings) return;
@@ -301,6 +307,92 @@ export function App() {
               <span>Catalogue</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setAdminSection('inventory')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '9px 12px',
+                borderRadius: 8,
+                border: 'none',
+                background: adminSection === 'inventory' ? '#eff6ff' : 'transparent',
+                color: adminSection === 'inventory' ? 'var(--accent)' : 'var(--ink)',
+                fontWeight: adminSection === 'inventory' ? 600 : 500,
+                fontSize: 14,
+                textAlign: 'left',
+              }}
+            >
+              <Boxes size={16} />
+              <span>Inventory</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAdminSection('orders')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '9px 12px',
+                borderRadius: 8,
+                border: 'none',
+                background: adminSection === 'orders' ? '#eff6ff' : 'transparent',
+                color: adminSection === 'orders' ? 'var(--accent)' : 'var(--ink)',
+                fontWeight: adminSection === 'orders' ? 600 : 500,
+                fontSize: 14,
+                textAlign: 'left',
+              }}
+            >
+              <ShoppingBag size={16} />
+              <span>Orders</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAdminSection('customers')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                padding: '9px 12px',
+                borderRadius: 8,
+                border: 'none',
+                background: adminSection === 'customers' ? '#eff6ff' : 'transparent',
+                color: adminSection === 'customers' ? 'var(--accent)' : 'var(--ink)',
+                fontWeight: adminSection === 'customers' ? 600 : 500,
+                fontSize: 14,
+                textAlign: 'left',
+              }}
+            >
+              <Users size={16} />
+              <span>Customers</span>
+            </button>
+
+            {settings?.returnEnabled && (
+              <button
+                type="button"
+                onClick={() => setAdminSection('returns')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: adminSection === 'returns' ? '#eff6ff' : 'transparent',
+                  color: adminSection === 'returns' ? 'var(--accent)' : 'var(--ink)',
+                  fontWeight: adminSection === 'returns' ? 600 : 500,
+                  fontSize: 14,
+                  textAlign: 'left',
+                }}
+              >
+                <RotateCcw size={16} />
+                <span>Returns</span>
+              </button>
+            )}
+
             {settings &&
               (settings.onlinePaymentEnabled ||
                 settings.codEnabled ||
@@ -401,6 +493,22 @@ export function App() {
 
           {settings && !isSuperAdmin && adminSection === 'catalogue' && (
             <AdminDashboard token={token} settings={settings} />
+          )}
+
+          {settings && !isSuperAdmin && adminSection === 'inventory' && (
+            <InventoryDashboard token={token} />
+          )}
+
+          {settings && !isSuperAdmin && adminSection === 'orders' && (
+            <OrdersDashboard token={token} />
+          )}
+
+          {settings && !isSuperAdmin && adminSection === 'returns' && (
+            <ReturnsDashboard token={token} />
+          )}
+
+          {settings && !isSuperAdmin && adminSection === 'customers' && (
+            <CustomersDashboard token={token} />
           )}
 
           {settings && !isSuperAdmin && adminSection === 'payments' && (
@@ -681,6 +789,48 @@ export function App() {
                       );
                     })}
                   </div>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--card)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: 20,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 15 }}>Return Management</div>
+                  <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 2 }}>
+                    Allow customers to request returns and let Admin manage return statuses &amp; stock restoration.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingKey === 'returnEnabled'}
+                  onClick={() => {
+                    if (settings.returnEnabled) {
+                      setConfirmDisable({ key: 'returnEnabled', label: 'Return Management' });
+                    } else {
+                      handleToggle('returnEnabled', true);
+                    }
+                  }}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: 6,
+                    border: '1px solid var(--border)',
+                    background: settings.returnEnabled ? 'var(--accent)' : '#f3f4f6',
+                    color: settings.returnEnabled ? '#fff' : 'var(--ink)',
+                    fontWeight: 600,
+                    minWidth: 96,
+                    fontSize: 13,
+                  }}
+                >
+                  {savingKey === 'returnEnabled' ? 'Saving...' : settings.returnEnabled ? 'Enabled' : 'Disabled'}
+                </button>
               </div>
             </div>
           )}

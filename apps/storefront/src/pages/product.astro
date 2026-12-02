@@ -98,7 +98,10 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
     <header class="header">
       <div class="header-inner">
         <a href="/" class="brand">Online Store</a>
-        <a href="/products" class="nav-link">All Products</a>
+        <div style="display:flex;gap:14px;align-items:center">
+          <a href="/products" class="nav-link">All Products</a>
+          <a href="/cart" class="nav-link" id="cartLink">Cart (0)</a>
+        </div>
       </div>
     </header>
 
@@ -207,6 +210,17 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
                 Stock: ${displayStock ?? 0}
               </div>
               ${variantsHtml}
+              <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px">
+                <button
+                  type="button"
+                  id="addToCartBtn"
+                  disabled=${(displayStock ?? 0) <= 0 ? 'true' : ''}
+                  style="padding:10px 18px;background:${(displayStock ?? 0) <= 0 ? '#9ca3af' : 'var(--accent)'};color:#fff;border:none;border-radius:6px;font-weight:600;font-size:14px;cursor:${(displayStock ?? 0) <= 0 ? 'not-allowed' : 'pointer'}"
+                >
+                  ${(displayStock ?? 0) <= 0 ? 'Out of Stock' : 'Add to Cart'}
+                </button>
+                <span id="cartMsg" style="font-size:13px;color:#16a34a"></span>
+              </div>
               ${(() => {
                 if (!paymentInfo) return '';
                 const parts = [];
@@ -251,7 +265,40 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
             render();
           });
         });
+        document.getElementById('addToCartBtn')?.addEventListener('click', () => {
+          const cart = JSON.parse(localStorage.getItem('pnp_cart') || '[]');
+          const key = `${product.id}::${activeVariant ? activeVariant.id : ''}`;
+          const existing = cart.find((c) => c.key === key);
+          if (existing) {
+            existing.quantity += 1;
+          } else {
+            cart.push({
+              key,
+              productId: product.id,
+              variantId: activeVariant ? activeVariant.id : null,
+              name: product.name,
+              variantName: activeVariant ? activeVariant.name : null,
+              pricePaise: displayPrice || 0,
+              quantity: 1,
+            });
+          }
+          localStorage.setItem('pnp_cart', JSON.stringify(cart));
+          updateCartCount();
+          const msg = document.getElementById('cartMsg');
+          if (msg) {
+            msg.textContent = 'Added to cart';
+            setTimeout(() => { msg.textContent = ''; }, 2500);
+          }
+        });
       }
+
+      function updateCartCount() {
+        const cart = JSON.parse(localStorage.getItem('pnp_cart') || '[]');
+        const count = cart.reduce((sum, item) => sum + (item.quantity || 1), 0);
+        const link = document.getElementById('cartLink');
+        if (link) link.textContent = `Cart (${count})`;
+      }
+      updateCartCount();
 
       if (!productId) {
         if (root) root.innerHTML = '<p class="muted">No product selected.</p>';
