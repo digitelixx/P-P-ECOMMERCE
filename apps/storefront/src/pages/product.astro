@@ -1,0 +1,283 @@
+---
+const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Product Details — Online Store</title>
+    <style is:global>
+      :root {
+        --surface: #ffffff;
+        --soft: #f8fafc;
+        --ink: #111827;
+        --muted: #6b7280;
+        --border: #e5e7eb;
+        --accent: #2563eb;
+        --radius: 8px;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: var(--soft);
+        color: var(--ink);
+        line-height: 1.5;
+      }
+      .header {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+      }
+      .header-inner {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 12px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .brand { font-weight: 700; font-size: 16px; color: var(--ink); text-decoration: none; }
+      .nav-link { color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 500; }
+      .container {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 24px 20px;
+        display: grid;
+        gap: 20px;
+      }
+      .breadcrumb { font-size: 13px; color: var(--muted); }
+      .breadcrumb a { color: var(--ink); text-decoration: none; }
+      .detail-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 24px;
+        display: grid;
+        grid-template-columns: 1fr 1.2fr;
+        gap: 28px;
+        align-items: start;
+      }
+      .detail-img {
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        background: var(--soft);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+      }
+      .price { font-size: 22px; font-weight: 700; color: var(--accent); }
+      .mrp { font-size: 14px; color: var(--muted); text-decoration: line-through; margin-left: 8px; }
+      .muted { color: var(--muted); font-size: 14px; }
+      .variant-grid { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+      .variant-btn {
+        padding: 8px 14px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--surface);
+        cursor: pointer;
+        text-align: left;
+        font-size: 13px;
+      }
+      .variant-btn.active {
+        border-color: var(--accent);
+        background: #eff6ff;
+        color: var(--accent);
+        font-weight: 600;
+      }
+      @media (max-width: 768px) {
+        .detail-card { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="header">
+      <div class="header-inner">
+        <a href="/" class="brand">Online Store</a>
+        <a href="/products" class="nav-link">All Products</a>
+      </div>
+    </header>
+
+    <main id="app" class="container" data-api={apiBase}>
+      <p class="muted">Loading product...</p>
+    </main>
+
+    <script>
+      const root = document.getElementById('app');
+      const apiBase = root?.getAttribute('data-api') || 'http://127.0.0.1:8787';
+      const productId = new URLSearchParams(window.location.search).get('id');
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      let product = null;
+      let variants = [];
+      let paymentInfo = null;
+      let selectedVariantId = null;
+      let selectedImageIndex = 0;
+
+      function render() {
+        if (!root || !product) return;
+        const activeVariant = variants.find((v) => v.id === selectedVariantId) || null;
+        const displayPrice = activeVariant ? activeVariant.pricePaise : product.pricePaise;
+        const displayMrp = activeVariant ? activeVariant.compareAtPricePaise : product.compareAtPricePaise;
+        const displaySku = activeVariant ? activeVariant.sku : product.sku;
+        const displayStock = activeVariant ? activeVariant.stock : product.stock;
+
+        let gallery = [];
+        if (product.images) {
+          try {
+            const parsed = JSON.parse(product.images);
+            if (Array.isArray(parsed)) gallery = parsed;
+          } catch { /* ignore */ }
+        }
+        if (gallery.length === 0 && product.imageUrl) gallery = [product.imageUrl];
+        const displayImage = activeVariant?.imageUrl || gallery[selectedImageIndex] || gallery[0] || null;
+
+        const variantsHtml =
+          variants.length > 0
+            ? `<div>
+                <div style="font-weight:600;font-size:14px;margin-top:8px">Select Variant</div>
+                <div class="variant-grid">
+                  ${variants
+                    .map((v) => {
+                      let opts = '';
+                      if (v.attributes) {
+                        try {
+                          const parsed = JSON.parse(v.attributes);
+                          opts = Object.entries(parsed)
+                            .map(([k, val]) => `${k}: ${val}`)
+                            .join(' · ');
+                        } catch { /* ignore */ }
+                      }
+                      return `
+                        <button type="button" class="variant-btn ${v.id === selectedVariantId ? 'active' : ''}" data-vid="${escapeHtml(v.id)}">
+                          <div>${escapeHtml(v.name)}</div>
+                          ${opts ? `<div style="font-size:11px;opacity:0.8">${escapeHtml(opts)}</div>` : ''}
+                        </button>
+                      `;
+                    })
+                    .join('')}
+                </div>
+              </div>`
+            : '';
+
+        root.innerHTML = `
+          <div class="breadcrumb"><a href="/">Home</a> &rarr; <a href="/products">Products</a> &rarr; ${escapeHtml(product.name)}</div>
+          <div class="detail-card">
+            <div>
+              <div class="detail-img">
+                ${
+                  displayImage
+                    ? `<img src="${escapeHtml(displayImage)}" alt="${escapeHtml(product.name)}" style="width:100%;height:100%;object-fit:cover" />`
+                    : 'No image'
+                }
+              </div>
+              ${
+                gallery.length > 1
+                  ? `<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+                      ${gallery
+                        .map(
+                          (img, idx) =>
+                            `<button type="button" class="thumb-btn" data-idx="${idx}" style="padding:0;border:2px solid ${idx === selectedImageIndex ? 'var(--accent)' : 'var(--border)'};border-radius:6px;overflow:hidden;width:56px;height:56px;cursor:pointer;background:#fff"><img src="${escapeHtml(img)}" alt="Thumbnail ${idx + 1}" style="width:100%;height:100%;object-fit:cover" /></button>`,
+                        )
+                        .join('')}
+                    </div>`
+                  : ''
+              }
+            </div>
+            <div style="display:grid;gap:12px">
+              <h1 style="margin:0;font-size:22px">${escapeHtml(product.name)}</h1>
+              ${product.description ? `<p class="muted" style="margin:0">${escapeHtml(product.description)}</p>` : ''}
+              <div>
+                <span class="price">₹${((displayPrice || 0) / 100).toFixed(2)}</span>
+                ${displayMrp && displayMrp > displayPrice ? `<span class="mrp">₹${(displayMrp / 100).toFixed(2)}</span>` : ''}
+              </div>
+              <div class="muted">
+                ${displaySku ? `SKU: ${escapeHtml(displaySku)} · ` : ''}
+                Stock: ${displayStock ?? 0}
+              </div>
+              ${variantsHtml}
+              ${(() => {
+                if (!paymentInfo) return '';
+                const parts = [];
+                if (paymentInfo.whatsappOrderEnabled && paymentInfo.whatsappNumber) {
+                  const cleanNum = String(paymentInfo.whatsappNumber).replace(/[^0-9]/g, '');
+                  const variantLabel = activeVariant ? ` (${activeVariant.name})` : '';
+                  const msg = encodeURIComponent(
+                    `Hi, I want to order: ${product.name}${variantLabel} - ₹${((displayPrice || 0) / 100).toFixed(2)}`,
+                  );
+                  parts.push(
+                    `<a href="https://wa.me/${cleanNum}?text=${msg}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:10px 18px;background:#16a34a;color:#fff;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;width:fit-content">Order on WhatsApp</a>`,
+                  );
+                }
+                const methods = [];
+                if (paymentInfo.onlinePaymentEnabled) {
+                  methods.push(`Online Payment (${escapeHtml(paymentInfo.gatewayProvider || 'Gateway')})`);
+                }
+                if (paymentInfo.codEnabled) methods.push('Cash on Delivery (COD)');
+                if (paymentInfo.manualUpiEnabled && paymentInfo.upiId) {
+                  methods.push(`Manual UPI: ${escapeHtml(paymentInfo.upiId)}`);
+                }
+                if (methods.length > 0) {
+                  parts.push(
+                    `<div class="muted" style="font-size:13px;border-top:1px solid var(--border);padding-top:10px"><strong>Available Payment Options:</strong> ${methods.join(' · ')}</div>`,
+                  );
+                }
+                return parts.join('');
+              })()}
+            </div>
+          </div>
+        `;
+
+        root.querySelectorAll('.variant-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedVariantId = btn.getAttribute('data-vid');
+            render();
+          });
+        });
+        root.querySelectorAll('.thumb-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedImageIndex = Number(btn.getAttribute('data-idx') || 0);
+            render();
+          });
+        });
+      }
+
+      if (!productId) {
+        if (root) root.innerHTML = '<p class="muted">No product selected.</p>';
+      } else {
+        fetch(`${apiBase}/storefront/catalogue`)
+          .then((res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.json();
+          })
+          .then((data) => {
+            product = data.products.find((p) => p.id === productId) || null;
+            if (!product) {
+              if (root) root.innerHTML = '<p class="muted">Product not found.</p>';
+              return;
+            }
+            variants = data.modules.variantEnabled
+              ? data.variants.filter((v) => v.productId === productId)
+              : [];
+            paymentInfo = data.payment || null;
+            if (variants.length > 0) selectedVariantId = variants[0].id;
+            render();
+          })
+          .catch((err) => {
+            if (root) root.innerHTML = `<p style="color:#dc2626">Failed to load product: ${escapeHtml(err.message)}</p>`;
+          });
+      }
+    </script>
+  </body>
+</html>

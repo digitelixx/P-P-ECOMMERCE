@@ -1,0 +1,265 @@
+---
+const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>All Products — Online Store</title>
+    <meta name="description" content="Filter and browse all products." />
+    <style is:global>
+      :root {
+        --surface: #ffffff;
+        --soft: #f8fafc;
+        --ink: #111827;
+        --muted: #6b7280;
+        --border: #e5e7eb;
+        --accent: #2563eb;
+        --radius: 8px;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, sans-serif;
+        background: var(--soft);
+        color: var(--ink);
+        line-height: 1.5;
+      }
+      .header {
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+      }
+      .header-inner {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 12px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .brand { font-weight: 700; font-size: 16px; color: var(--ink); text-decoration: none; }
+      .nav-link { color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 500; }
+      .container {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+        display: grid;
+        gap: 16px;
+      }
+      .breadcrumb { font-size: 13px; color: var(--muted); }
+      .breadcrumb a { color: var(--ink); text-decoration: none; }
+      .layout {
+        display: grid;
+        grid-template-columns: 240px 1fr;
+        gap: 20px;
+        align-items: start;
+      }
+      .sidebar {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 16px;
+        display: grid;
+        gap: 14px;
+      }
+      .filter-group { display: grid; gap: 6px; font-size: 13px; }
+      select {
+        width: 100%;
+        padding: 7px 10px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--surface);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 16px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 14px;
+        display: grid;
+        gap: 8px;
+      }
+      .card-img {
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        overflow: hidden;
+        background: var(--soft);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .muted { color: var(--muted); font-size: 13px; }
+      .price { font-weight: 700; color: var(--accent); }
+      @media (max-width: 768px) {
+        .layout { grid-template-columns: 1fr; }
+        .grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="header">
+      <div class="header-inner">
+        <a href="/" class="brand">Online Store</a>
+        <a href="/" class="nav-link">Home</a>
+      </div>
+    </header>
+
+    <main id="app" class="container" data-api={apiBase}>
+      <div class="breadcrumb"><a href="/">Home</a> &rarr; Products</div>
+      <p class="muted">Loading products...</p>
+    </main>
+
+    <script>
+      const root = document.getElementById('app');
+      const apiBase = root?.getAttribute('data-api') || 'http://127.0.0.1:8787';
+      const params = new URLSearchParams(window.location.search);
+      let selectedCategory = params.get('category') || '';
+      let selectedSeries = '';
+      let sortBy = 'default';
+      let catalogueData = null;
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function render() {
+        if (!root || !catalogueData) return;
+        const data = catalogueData;
+
+        let filtered = data.products.filter((p) => {
+          if (selectedCategory && p.categoryId !== selectedCategory) return false;
+          if (selectedSeries && p.seriesId !== selectedSeries) return false;
+          return true;
+        });
+
+        if (sortBy === 'price-asc') {
+          filtered = [...filtered].sort((a, b) => (a.pricePaise || 0) - (b.pricePaise || 0));
+        } else if (sortBy === 'price-desc') {
+          filtered = [...filtered].sort((a, b) => (b.pricePaise || 0) - (a.pricePaise || 0));
+        }
+
+        const sidebarHtml = `
+          <aside class="sidebar">
+            <strong>Filters</strong>
+            ${
+              data.modules.categoryEnabled
+                ? `<div class="filter-group">
+                    <label for="catFilter">Category</label>
+                    <select id="catFilter">
+                      <option value="">All Categories</option>
+                      ${data.categories
+                        .map(
+                          (c) =>
+                            `<option value="${escapeHtml(c.id)}" ${selectedCategory === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`,
+                        )
+                        .join('')}
+                    </select>
+                  </div>`
+                : ''
+            }
+            ${
+              data.modules.seriesEnabled
+                ? `<div class="filter-group">
+                    <label for="seriesFilter">Series</label>
+                    <select id="seriesFilter">
+                      <option value="">All Series</option>
+                      ${data.series
+                        .map(
+                          (s) =>
+                            `<option value="${escapeHtml(s.id)}" ${selectedSeries === s.id ? 'selected' : ''}>${escapeHtml(s.name)}</option>`,
+                        )
+                        .join('')}
+                    </select>
+                  </div>`
+                : ''
+            }
+            <div class="filter-group">
+              <label for="sortFilter">Sort</label>
+              <select id="sortFilter">
+                <option value="default" ${sortBy === 'default' ? 'selected' : ''}>Default</option>
+                <option value="price-asc" ${sortBy === 'price-asc' ? 'selected' : ''}>Price: Low to High</option>
+                <option value="price-desc" ${sortBy === 'price-desc' ? 'selected' : ''}>Price: High to Low</option>
+              </select>
+            </div>
+          </aside>
+        `;
+
+        const gridHtml =
+          filtered.length === 0
+            ? '<p class="muted">No matching products.</p>'
+            : `<div class="grid">${filtered
+                .map((p) => {
+                  const meta = [
+                    data.modules.categoryEnabled && p.category?.name ? p.category.name : null,
+                    data.modules.seriesEnabled && p.series?.name ? p.series.name : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
+                  return `
+                    <a href="/product?id=${encodeURIComponent(p.id)}" class="card" style="text-decoration:none;color:inherit">
+                      <div class="card-img">
+                        ${
+                          p.imageUrl
+                            ? `<img src="${escapeHtml(p.imageUrl)}" alt="${escapeHtml(p.name)}" style="width:100%;height:100%;object-fit:cover;border-radius:6px" loading="lazy" />`
+                            : 'No image'
+                        }
+                      </div>
+                      <div style="font-weight:600">${escapeHtml(p.name)}</div>
+                      ${meta ? `<div class="muted">${escapeHtml(meta)}</div>` : ''}
+                      <div class="price">₹${((p.pricePaise || 0) / 100).toFixed(2)}</div>
+                    </a>
+                  `;
+                })
+                .join('')}</div>`;
+
+        root.innerHTML = `
+          <div class="breadcrumb"><a href="/">Home</a> &rarr; Products (${filtered.length})</div>
+          <div class="layout">
+            ${sidebarHtml}
+            <section>${gridHtml}</section>
+          </div>
+        `;
+
+        document.getElementById('catFilter')?.addEventListener('change', (e) => {
+          selectedCategory = e.target.value;
+          render();
+        });
+        document.getElementById('seriesFilter')?.addEventListener('change', (e) => {
+          selectedSeries = e.target.value;
+          render();
+        });
+        document.getElementById('sortFilter')?.addEventListener('change', (e) => {
+          sortBy = e.target.value;
+          render();
+        });
+      }
+
+      fetch(`${apiBase}/storefront/catalogue`)
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        })
+        .then((data) => {
+          catalogueData = data;
+          render();
+        })
+        .catch((err) => {
+          if (root) root.innerHTML = `<p style="color:#dc2626">Failed to load products: ${escapeHtml(err.message)}</p>`;
+        });
+    </script>
+  </body>
+</html>

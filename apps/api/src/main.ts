@@ -1,0 +1,499 @@
+import 'reflect-metadata';
+import { NestFactory } from '@nestjs/core';
+import { INestApplicationContext } from '@nestjs/common';
+import { AppModule } from './app.module';
+import { PrismaService } from './database/prisma.service';
+import { AuthService, AuthTokenPayload } from './modules/auth/auth.service';
+import { SettingsService } from './modules/settings/settings.service';
+import { CatalogueService } from './modules/catalogue/catalogue.service';
+
+export interface Env {
+  DB: D1Database;
+  AUTH_SECRET?: string;
+  ALLOWED_ORIGINS?: string;
+  ENVIRONMENT?: string;
+}
+
+let cachedApp: INestApplicationContext | null = null;
+
+async function getApp(): Promise<INestApplicationContext> {
+  if (!cachedApp) {
+    cachedApp = await NestFactory.createApplicationContext(AppModule, { logger: false });
+  }
+  return cachedApp;
+}
+
+function getCorsHeaders(request: Request, env: Env): Record<string, string> {
+  const origin = request.headers.get('Origin') || '';
+  const allowed = (
+    env.ALLOWED_ORIGINS ||
+    'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4321,http://127.0.0.1:4321'
+  )
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const allowOrigin = allowed.includes(origin) ? origin : allowed[0] || '';
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  };
+}
+
+function jsonResponse(data: unknown, status: number, corsHeaders: Record<string, string>): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json', ...corsHeaders },
+  });
+}
+
+async function authenticate(request: Request, authService: AuthService, secret: string): Promise<AuthTokenPayload | null> {
+  const authHeader = request.headers.get('Authorization') || '';
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  if (!token) return null;
+  return authService.verifyToken(token, secret);
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const cors = getCorsHeaders(request, env);
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: cors });
+    }
+
+    const secret = env.AUTH_SECRET || (env.ENVIRONMENT !== 'production' ? 'local-dev-only-secret-change-me' : '');
+    if (!secret) {
+      return jsonResponse({ error: 'Server auth configuration missing' }, 500, cors);
+    }
+
+    const app = await getApp();
+    const prismaService = app.get(PrismaService);
+    const authService = app.get(AuthService);
+    const settingsService = app.get(SettingsService);
+    const catalogueService = app.get(CatalogueService);
+    const prisma = prismaService.createClient(env.DB);
+
+    const url = new URL(request.url);
+    const path = url.pathname;
+
+    try {
+      if (request.method === 'GET' && path === '/health') {
+        return jsonResponse({ status: 'ok', hasDbBinding: Boolean(env.DB) }, 200, cors);
+      }
+
+      if (request.method === 'GET' && path === '/storefront/catalogue') {
+        const settings = await settingsService.getSettings(prisma);
+        const [superCategories, categories, series, products, variants] = await Promise.all([
+          settings.superCategoryEnabled ? catalogueService.listSuperCategories(prisma, true) : Promise.resolve([]),
+          settings.categoryEnabled ? catalogueService.listCategories(prisma, true) : Promise.resolve([]),
+          settings.seriesEnabled ? catalogueService.listSeries(prisma, true) : Promise.resolve([]),
+          catalogueService.listProducts(prisma, true),
+          settings.variantEnabled ? catalogueService.listVariants(prisma, true) : Promise.resolve([]),
+        ]);
+        let parsedPay: {
+          gatewayProvider?: string;
+          upiId?: string;
+          qrImageUrl?: string;
+          bankDetails?: string;
+          whatsappNumber?: string;
+        } = {};
+        if (settings.paymentConfig) {
+          try {
+            parsedPay = JSON.parse(settings.paymentConfig);
+          } catch { /* ignore */ }
+        }
+        return jsonResponse(
+          {
+            modules: {
+              superCategoryEnabled: settings.superCategoryEnabled,
+              categoryEnabled: settings.categoryEnabled,
+              seriesEnabled: settings.seriesEnabled,
+              variantEnabled: settings.variantEnabled,
+            },
+            payment: {
+              onlinePaymentEnabled: settings.onlinePaymentEnabled,
+              codEnabled: settings.codEnabled,
+              manualUpiEnabled: settings.manualUpiEnabled,
+              whatsappOrderEnabled: settings.whatsappOrderEnabled,
+              gatewayProvider: parsedPay.gatewayProvider || null,
+              upiId: parsedPay.upiId || null,
+              qrImageUrl: parsedPay.qrImageUrl || null,
+              bankDetails: parsedPay.bankDetails || null,
+              whatsappNumber: parsedPay.whatsappNumber || null,
+            },
+            superCategories,
+            categories,
+            series,
+            products,
+            variants,
+          },
+          200,
+          cors,
+        );
+      }
+
+      if (request.method === 'POST' && path === '/auth/setup-super-admin') {
+        const existing = await prisma.user.findFirst({ where: { role: 'SUPER_ADMIN' } });
+        if (existing) {
+          return jsonResponse({ error: 'Super Admin already initialized' }, 409, cors);
+        }
+        const body = (await request.json().catch(() => ({}))) as { email?: string; password?: string };
+        const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+        const password = typeof body.password === 'string' ? body.password : '';
+        if (!email || password.length < 8) {
+          return jsonResponse({ error: 'Valid email and password (min 8 chars) required' }, 400, cors);
+        }
+        const passwordHash = await authService.hashPassword(password);
+        const user = await prisma.user.create({
+          data: { email, passwordHash, role: 'SUPER_ADMIN' },
+          select: { id: true, email: true, role: true },
+        });
+        const token = await authService.signToken({ sub: user.id, email: user.email, role: 'SUPER_ADMIN' }, secret);
+        return jsonResponse({ user, token }, 201, cors);
+      }
+
+      if (request.method === 'POST' && path === '/auth/login') {
+        const body = (await request.json().catch(() => ({}))) as { email?: string; password?: string };
+        const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+        const password = typeof body.password === 'string' ? body.password : '';
+        if (!email || !password) {
+          return jsonResponse({ error: 'Email and password are required' }, 400, cors);
+        }
+        const user = await prisma.user.findUnique({ where: { email } });
+        if (!user || !(await authService.verifyPassword(password, user.passwordHash))) {
+          return jsonResponse({ error: 'Invalid credentials' }, 401, cors);
+        }
+        const role = user.role as 'SUPER_ADMIN' | 'ADMIN' | 'CUSTOMER';
+        const token = await authService.signToken({ sub: user.id, email: user.email, role }, secret);
+        return jsonResponse({ user: { id: user.id, email: user.email, role }, token }, 200, cors);
+      }
+
+      if (request.method === 'GET' && path === '/auth/me') {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        return jsonResponse({ user: { id: session.sub, email: session.email, role: session.role } }, 200, cors);
+      }
+
+      if (request.method === 'GET' && path === '/settings') {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        const settings = await settingsService.getSettings(prisma);
+        return jsonResponse(settings, 200, cors);
+      }
+
+      if (request.method === 'PATCH' && path === '/settings/payment-config') {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        const body = (await request.json().catch(() => ({}))) as { paymentConfig?: string | null };
+        const updated = await settingsService.updateSettings(prisma, {
+          paymentConfig: body.paymentConfig ?? null,
+        });
+        return jsonResponse(updated, 200, cors);
+      }
+
+      if (request.method === 'PATCH' && path === '/settings') {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN') {
+          return jsonResponse({ error: 'Forbidden: Super Admin only' }, 403, cors);
+        }
+        const body = (await request.json().catch(() => ({}))) as {
+          superCategoryEnabled?: boolean;
+          categoryEnabled?: boolean;
+          seriesEnabled?: boolean;
+          variantEnabled?: boolean;
+          paymentEnabled?: boolean;
+          onlinePaymentEnabled?: boolean;
+          codEnabled?: boolean;
+          manualUpiEnabled?: boolean;
+          whatsappOrderEnabled?: boolean;
+          variantTemplates?: string | null;
+        };
+        const updated = await settingsService.updateSettings(prisma, {
+          superCategoryEnabled: body.superCategoryEnabled,
+          categoryEnabled: body.categoryEnabled,
+          seriesEnabled: body.seriesEnabled,
+          variantEnabled: body.variantEnabled,
+          paymentEnabled: body.paymentEnabled,
+          onlinePaymentEnabled: body.onlinePaymentEnabled,
+          codEnabled: body.codEnabled,
+          manualUpiEnabled: body.manualUpiEnabled,
+          whatsappOrderEnabled: body.whatsappOrderEnabled,
+          variantTemplates: body.variantTemplates,
+        });
+        return jsonResponse(updated, 200, cors);
+      }
+
+      if (request.method === 'POST' && path === '/auth/setup-admin') {
+        const existing = await prisma.user.findFirst({ where: { role: 'ADMIN' } });
+        if (existing) {
+          return jsonResponse({ error: 'Admin already initialized' }, 409, cors);
+        }
+        const body = (await request.json().catch(() => ({}))) as { email?: string; password?: string };
+        const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+        const password = typeof body.password === 'string' ? body.password : '';
+        if (!email || password.length < 8) {
+          return jsonResponse({ error: 'Valid email and password (min 8 chars) required' }, 400, cors);
+        }
+        const passwordHash = await authService.hashPassword(password);
+        const user = await prisma.user.create({
+          data: { email, passwordHash, role: 'ADMIN' },
+          select: { id: true, email: true, role: true },
+        });
+        const token = await authService.signToken({ sub: user.id, email: user.email, role: 'ADMIN' }, secret);
+        return jsonResponse({ user, token }, 201, cors);
+      }
+
+      if (path.startsWith('/catalogue/')) {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+
+        const settings = await settingsService.getSettings(prisma);
+        const segments = path.split('/').filter(Boolean); // ['catalogue', resource, id?]
+        const resource = segments[1];
+        const id = segments[2];
+
+        if (resource === 'super-categories') {
+          if (!settings.superCategoryEnabled) {
+            return jsonResponse({ error: 'Super Category module is disabled' }, 403, cors);
+          }
+          if (request.method === 'GET' && !id) return jsonResponse(await catalogueService.listSuperCategories(prisma), 200, cors);
+          if (request.method === 'POST' && !id) {
+            const body = (await request.json().catch(() => ({}))) as {
+              name?: string;
+              imageUrl?: string | null;
+              isActive?: boolean;
+              sortOrder?: number;
+            };
+            if (!body.name?.trim()) return jsonResponse({ error: 'Name is required' }, 400, cors);
+            return jsonResponse(await catalogueService.createSuperCategory(prisma, body as { name: string }), 201, cors);
+          }
+          if (request.method === 'PATCH' && id) {
+            const body = (await request.json().catch(() => ({}))) as {
+              name?: string;
+              imageUrl?: string | null;
+              isActive?: boolean;
+              sortOrder?: number;
+            };
+            if (!body.name?.trim()) return jsonResponse({ error: 'Name is required' }, 400, cors);
+            return jsonResponse(await catalogueService.updateSuperCategory(prisma, id, body as { name: string }), 200, cors);
+          }
+          if (request.method === 'DELETE' && id) {
+            await catalogueService.deleteSuperCategory(prisma, id);
+            return jsonResponse({ deleted: true }, 200, cors);
+          }
+        }
+
+        if (resource === 'categories') {
+          if (!settings.categoryEnabled) {
+            return jsonResponse({ error: 'Category module is disabled' }, 403, cors);
+          }
+          if (request.method === 'GET' && !id) return jsonResponse(await catalogueService.listCategories(prisma), 200, cors);
+          if (request.method === 'POST' && !id) {
+            const body = (await request.json().catch(() => ({}))) as {
+              name?: string;
+              superCategoryId?: string | null;
+              imageUrl?: string | null;
+              isActive?: boolean;
+              sortOrder?: number;
+            };
+            if (!body.name?.trim()) return jsonResponse({ error: 'Name is required' }, 400, cors);
+            return jsonResponse(await catalogueService.createCategory(prisma, body as { name: string }), 201, cors);
+          }
+          if (request.method === 'PATCH' && id) {
+            const body = (await request.json().catch(() => ({}))) as {
+              name?: string;
+              superCategoryId?: string | null;
+              imageUrl?: string | null;
+              isActive?: boolean;
+              sortOrder?: number;
+            };
+            if (!body.name?.trim()) return jsonResponse({ error: 'Name is required' }, 400, cors);
+            return jsonResponse(await catalogueService.updateCategory(prisma, id, body as { name: string }), 200, cors);
+          }
+          if (request.method === 'DELETE' && id) {
+            await catalogueService.deleteCategory(prisma, id);
+            return jsonResponse({ deleted: true }, 200, cors);
+          }
+        }
+
+        if (resource === 'series') {
+          if (!settings.seriesEnabled) {
+            return jsonResponse({ error: 'Series module is disabled' }, 403, cors);
+          }
+          if (request.method === 'GET' && !id) return jsonResponse(await catalogueService.listSeries(prisma), 200, cors);
+          if (request.method === 'POST' && !id) {
+            const body = (await request.json().catch(() => ({}))) as {
+              name?: string;
+              categoryId?: string | null;
+              imageUrl?: string | null;
+              isActive?: boolean;
+              sortOrder?: number;
+            };
+            if (!body.name?.trim()) return jsonResponse({ error: 'Name is required' }, 400, cors);
+            return jsonResponse(await catalogueService.createSeries(prisma, body as { name: string }), 201, cors);
+          }
+          if (request.method === 'PATCH' && id) {
+            const body = (await request.json().catch(() => ({}))) as {
+              name?: string;
+              categoryId?: string | null;
+              imageUrl?: string | null;
+              isActive?: boolean;
+              sortOrder?: number;
+            };
+            if (!body.name?.trim()) return jsonResponse({ error: 'Name is required' }, 400, cors);
+            return jsonResponse(await catalogueService.updateSeries(prisma, id, body as { name: string }), 200, cors);
+          }
+          if (request.method === 'DELETE' && id) {
+            await catalogueService.deleteSeries(prisma, id);
+            return jsonResponse({ deleted: true }, 200, cors);
+          }
+        }
+
+        if (resource === 'products') {
+          if (request.method === 'GET' && !id) return jsonResponse(await catalogueService.listProducts(prisma), 200, cors);
+          if (request.method === 'POST' && !id) {
+            const body = (await request.json().catch(() => ({}))) as {
+              name?: string;
+              description?: string | null;
+              imageUrl?: string | null;
+              pricePaise?: number;
+              compareAtPricePaise?: number | null;
+              sku?: string | null;
+              stock?: number;
+              isActive?: boolean;
+              categoryId?: string | null;
+              seriesId?: string | null;
+            };
+            if (!body.name?.trim()) return jsonResponse({ error: 'Name is required' }, 400, cors);
+            return jsonResponse(
+              await catalogueService.createProduct(prisma, {
+                ...(body as { name: string }),
+                pricePaise: Number(body.pricePaise ?? 0),
+              }),
+              201,
+              cors,
+            );
+          }
+          if (request.method === 'PATCH' && id) {
+            const body = (await request.json().catch(() => ({}))) as {
+              name?: string;
+              description?: string | null;
+              imageUrl?: string | null;
+              pricePaise?: number;
+              compareAtPricePaise?: number | null;
+              sku?: string | null;
+              stock?: number;
+              isActive?: boolean;
+              categoryId?: string | null;
+              seriesId?: string | null;
+            };
+            if (!body.name?.trim()) return jsonResponse({ error: 'Name is required' }, 400, cors);
+            return jsonResponse(
+              await catalogueService.updateProduct(prisma, id, {
+                ...(body as { name: string }),
+                pricePaise: Number(body.pricePaise ?? 0),
+              }),
+              200,
+              cors,
+            );
+          }
+          if (request.method === 'DELETE' && id) {
+            await catalogueService.deleteProduct(prisma, id);
+            return jsonResponse({ deleted: true }, 200, cors);
+          }
+        }
+
+        if (resource === 'variants') {
+          if (!settings.variantEnabled) {
+            return jsonResponse({ error: 'Variant module is disabled' }, 403, cors);
+          }
+          if (request.method === 'GET' && !id) return jsonResponse(await catalogueService.listVariants(prisma), 200, cors);
+          if (request.method === 'POST' && !id) {
+            const body = (await request.json().catch(() => ({}))) as {
+              productId?: string;
+              name?: string;
+              sku?: string;
+              imageUrl?: string | null;
+              pricePaise?: number;
+              compareAtPricePaise?: number | null;
+              stock?: number;
+              isActive?: boolean;
+            };
+            if (!body.productId || !body.name?.trim() || !body.sku?.trim()) {
+              return jsonResponse({ error: 'productId, name, and sku are required' }, 400, cors);
+            }
+            return jsonResponse(
+              await catalogueService.createVariant(prisma, {
+                ...(body as { productId: string; name: string; sku: string }),
+                pricePaise: Number(body.pricePaise ?? 0),
+                stock: Number(body.stock ?? 0),
+              }),
+              201,
+              cors,
+            );
+          }
+          if (request.method === 'PATCH' && id) {
+            const body = (await request.json().catch(() => ({}))) as {
+              productId?: string;
+              name?: string;
+              sku?: string;
+              imageUrl?: string | null;
+              pricePaise?: number;
+              compareAtPricePaise?: number | null;
+              stock?: number;
+              isActive?: boolean;
+            };
+            if (!body.productId || !body.name?.trim() || !body.sku?.trim()) {
+              return jsonResponse({ error: 'productId, name, and sku are required' }, 400, cors);
+            }
+            return jsonResponse(
+              await catalogueService.updateVariant(prisma, id, {
+                ...(body as { productId: string; name: string; sku: string }),
+                pricePaise: Number(body.pricePaise ?? 0),
+                stock: Number(body.stock ?? 0),
+              }),
+              200,
+              cors,
+            );
+          }
+          if (request.method === 'DELETE' && id) {
+            await catalogueService.deleteVariant(prisma, id);
+            return jsonResponse({ deleted: true }, 200, cors);
+          }
+        }
+      }
+
+      return jsonResponse({ error: 'Not Found' }, 404, cors);
+    } catch (err: unknown) {
+      console.error('API Error:', err);
+      const status = (err as { status?: number })?.status;
+      if (status && err instanceof Error) {
+        return jsonResponse({ error: err.message }, status, cors);
+      }
+      const code = (err as { code?: string })?.code;
+      if (code === 'P2002') {
+        return jsonResponse({ error: 'An item with this name/slug or SKU already exists' }, 409, cors);
+      }
+      if (code === 'P2025') {
+        return jsonResponse({ error: 'Item not found or already deleted' }, 404, cors);
+      }
+      const message =
+        env.ENVIRONMENT !== 'production' && err instanceof Error
+          ? err.message
+          : 'Internal Server Error';
+      return jsonResponse({ error: message }, 500, cors);
+    }
+  },
+};

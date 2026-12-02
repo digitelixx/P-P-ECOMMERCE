@@ -1,0 +1,142 @@
+const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8787';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  role: 'SUPER_ADMIN' | 'ADMIN' | 'CUSTOMER';
+}
+
+export interface ModuleSettings {
+  superCategoryEnabled: boolean;
+  categoryEnabled: boolean;
+  seriesEnabled: boolean;
+  variantEnabled: boolean;
+  paymentEnabled: boolean;
+  onlinePaymentEnabled: boolean;
+  codEnabled: boolean;
+  manualUpiEnabled: boolean;
+  whatsappOrderEnabled: boolean;
+  paymentConfig?: string | null;
+  variantTemplates?: string | null;
+  updatedAt: string;
+}
+
+async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export function setupSuperAdmin(email: string, password: string) {
+  return request<{ user: AuthUser; token: string }>('/auth/setup-super-admin', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function setupAdmin(email: string, password: string) {
+  return request<{ user: AuthUser; token: string }>('/auth/setup-admin', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function login(email: string, password: string) {
+  return request<{ user: AuthUser; token: string }>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function fetchMe(token: string) {
+  return request<{ user: AuthUser }>('/auth/me', {}, token);
+}
+
+export function fetchSettings(token: string) {
+  return request<ModuleSettings>('/settings', {}, token);
+}
+
+export function updateSettings(
+  token: string,
+  payload: Partial<Omit<ModuleSettings, 'updatedAt'>>,
+) {
+  return request<ModuleSettings>(
+    '/settings',
+    { method: 'PATCH', body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function updatePaymentConfig(token: string, paymentConfig: string) {
+  return request<ModuleSettings>(
+    '/settings/payment-config',
+    { method: 'PATCH', body: JSON.stringify({ paymentConfig }) },
+    token,
+  );
+}
+
+export interface CatalogueItem {
+  id: string;
+  name: string;
+  slug?: string;
+  description?: string | null;
+  specs?: string | null;
+  imageUrl?: string | null;
+  images?: string | null;
+  pricePaise?: number;
+  compareAtPricePaise?: number | null;
+  sku?: string | null;
+  attributes?: string | null;
+  stock?: number;
+  isActive?: boolean;
+  sortOrder?: number;
+  superCategoryId?: string | null;
+  categoryId?: string | null;
+  seriesId?: string | null;
+  productId?: string;
+  superCategory?: { id: string; name: string } | null;
+  category?: { id: string; name: string } | null;
+  series?: { id: string; name: string } | null;
+  product?: { id: string; name: string } | null;
+}
+
+export function listCatalogue(token: string, resource: string) {
+  return request<CatalogueItem[]>(`/catalogue/${resource}`, {}, token);
+}
+
+export function createCatalogue(token: string, resource: string, payload: Record<string, unknown>) {
+  return request<CatalogueItem>(
+    `/catalogue/${resource}`,
+    { method: 'POST', body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function updateCatalogue(
+  token: string,
+  resource: string,
+  id: string,
+  payload: Record<string, unknown>,
+) {
+  return request<CatalogueItem>(
+    `/catalogue/${resource}/${id}`,
+    { method: 'PATCH', body: JSON.stringify(payload) },
+    token,
+  );
+}
+
+export function deleteCatalogue(token: string, resource: string, id: string) {
+  return request<{ deleted: boolean }>(
+    `/catalogue/${resource}/${id}`,
+    { method: 'DELETE' },
+    token,
+  );
+}

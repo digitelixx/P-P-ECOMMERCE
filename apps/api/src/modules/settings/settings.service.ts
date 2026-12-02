@@ -1,0 +1,130 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaClient } from '@prisma/client';
+
+export interface ModuleSettingsDto {
+  superCategoryEnabled: boolean;
+  categoryEnabled: boolean;
+  seriesEnabled: boolean;
+  variantEnabled: boolean;
+  paymentEnabled: boolean;
+  onlinePaymentEnabled: boolean;
+  codEnabled: boolean;
+  manualUpiEnabled: boolean;
+  whatsappOrderEnabled: boolean;
+  paymentConfig: string | null;
+  variantTemplates: string | null;
+  updatedAt: string;
+}
+
+export type UpdateModuleSettingsInput = Partial<Omit<ModuleSettingsDto, 'updatedAt'>>;
+
+@Injectable()
+export class SettingsService {
+  async getSettings(prisma: PrismaClient): Promise<ModuleSettingsDto> {
+    const row = await prisma.moduleSettings.upsert({
+      where: { id: 1 },
+      update: {},
+      create: {
+        id: 1,
+        superCategoryEnabled: true,
+        categoryEnabled: true,
+        seriesEnabled: true,
+        variantEnabled: true,
+        paymentEnabled: true,
+      },
+    });
+    return {
+      superCategoryEnabled: row.superCategoryEnabled,
+      categoryEnabled: row.categoryEnabled,
+      seriesEnabled: row.seriesEnabled,
+      variantEnabled: row.variantEnabled,
+      paymentEnabled: row.paymentEnabled,
+      onlinePaymentEnabled: row.onlinePaymentEnabled,
+      codEnabled: row.codEnabled,
+      manualUpiEnabled: row.manualUpiEnabled,
+      whatsappOrderEnabled: row.whatsappOrderEnabled,
+      paymentConfig: row.paymentConfig ?? null,
+      variantTemplates: row.variantTemplates ?? null,
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  async updateSettings(prisma: PrismaClient, input: UpdateModuleSettingsInput): Promise<ModuleSettingsDto> {
+    if (input.superCategoryEnabled === false) {
+      const count = await prisma.superCategory.count();
+      if (count > 0) {
+        throw Object.assign(
+          new Error(`Cannot disable Super Category: ${count} record(s) exist. Delete them first.`),
+          { status: 409 },
+        );
+      }
+    }
+    if (input.categoryEnabled === false) {
+      const count = await prisma.category.count();
+      if (count > 0) {
+        throw Object.assign(
+          new Error(`Cannot disable Category: ${count} record(s) exist. Delete them first.`),
+          { status: 409 },
+        );
+      }
+    }
+    if (input.seriesEnabled === false) {
+      const count = await prisma.series.count();
+      if (count > 0) {
+        throw Object.assign(
+          new Error(`Cannot disable Series: ${count} record(s) exist. Delete them first.`),
+          { status: 409 },
+        );
+      }
+    }
+    if (input.variantEnabled === false) {
+      const count = await prisma.variant.count();
+      if (count > 0) {
+        throw Object.assign(
+          new Error(`Cannot disable Variant: ${count} record(s) exist. Delete them first.`),
+          { status: 409 },
+        );
+      }
+    }
+
+    const data: UpdateModuleSettingsInput = {};
+    if (typeof input.superCategoryEnabled === 'boolean') data.superCategoryEnabled = input.superCategoryEnabled;
+    if (typeof input.categoryEnabled === 'boolean') data.categoryEnabled = input.categoryEnabled;
+    if (typeof input.seriesEnabled === 'boolean') data.seriesEnabled = input.seriesEnabled;
+    if (typeof input.variantEnabled === 'boolean') data.variantEnabled = input.variantEnabled;
+    if (typeof input.paymentEnabled === 'boolean') data.paymentEnabled = input.paymentEnabled;
+    if (typeof input.onlinePaymentEnabled === 'boolean') data.onlinePaymentEnabled = input.onlinePaymentEnabled;
+    if (typeof input.codEnabled === 'boolean') data.codEnabled = input.codEnabled;
+    if (typeof input.manualUpiEnabled === 'boolean') data.manualUpiEnabled = input.manualUpiEnabled;
+    if (typeof input.whatsappOrderEnabled === 'boolean') data.whatsappOrderEnabled = input.whatsappOrderEnabled;
+    if (input.paymentConfig !== undefined) data.paymentConfig = input.paymentConfig;
+    if (input.variantTemplates !== undefined) data.variantTemplates = input.variantTemplates;
+
+    const row = await prisma.moduleSettings.upsert({
+      where: { id: 1 },
+      update: data,
+      create: {
+        id: 1,
+        superCategoryEnabled: input.superCategoryEnabled ?? true,
+        categoryEnabled: input.categoryEnabled ?? true,
+        seriesEnabled: input.seriesEnabled ?? true,
+        variantEnabled: input.variantEnabled ?? true,
+        paymentEnabled: input.paymentEnabled ?? true,
+      },
+    });
+    return {
+      superCategoryEnabled: row.superCategoryEnabled,
+      categoryEnabled: row.categoryEnabled,
+      seriesEnabled: row.seriesEnabled,
+      variantEnabled: row.variantEnabled,
+      paymentEnabled: row.paymentEnabled,
+      onlinePaymentEnabled: row.onlinePaymentEnabled,
+      codEnabled: row.codEnabled,
+      manualUpiEnabled: row.manualUpiEnabled,
+      whatsappOrderEnabled: row.whatsappOrderEnabled,
+      paymentConfig: row.paymentConfig ?? null,
+      variantTemplates: row.variantTemplates ?? null,
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+}
