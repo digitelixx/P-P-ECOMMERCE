@@ -1,28 +1,35 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "pnp-api-poc",
-  "main": "src/main.ts",
-  "compatibility_date": "2025-01-01",
-  "compatibility_flags": ["nodejs_compat"],
-  "alias": {
-    "@nestjs/websockets/socket-module": "./src/empty-stub.ts",
-    "@nestjs/microservices/microservices-module": "./src/empty-stub.ts",
-    "@nestjs/microservices": "./src/empty-stub.ts",
-    "class-validator": "./src/empty-stub.ts",
-    "class-transformer": "./src/empty-stub.ts"
-  },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "pnp-poc-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "prisma/migrations"
-    }
-  ],
-  "r2_buckets": [
-    {
-      "binding": "R2_BUCKET",
-      "bucket_name": "pnp-poc-media"
-    }
-  ]
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "pnp-api-poc",
+	"main": "src/main.ts",
+	"compatibility_date": "2025-01-01",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"alias": {
+		"@nestjs/websockets/socket-module": "./src/empty-stub.ts",
+		"@nestjs/microservices/microservices-module": "./src/empty-stub.ts",
+		"@nestjs/microservices": "./src/empty-stub.ts",
+		"class-validator": "./src/empty-stub.ts",
+		"class-transformer": "./src/empty-stub.ts"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "pnp-prod-db",
+			"database_id": "708b3a0e-5c8b-4767-b7e6-4b4bdb21b78f",
+			"migrations_dir": "prisma/migrations"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "R2_BUCKET",
+			"bucket_name": "pnp-poc-media"
+		},
+		{
+			"bucket_name": "pnp-poc-media",
+			"binding": "pnp_poc_media",
+			"remote": true
+		}
+	]
 }
