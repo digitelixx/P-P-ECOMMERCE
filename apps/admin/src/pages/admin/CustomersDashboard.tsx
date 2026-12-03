@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Eye, MessageCircle, Search, X } from 'lucide-react';
 import { CustomerRecord, OrderRecord, listCustomers, listOrders } from '../../lib/api';
+import { formatMoney } from '../../lib/currency';
 
 export function CustomersDashboard({ token }: { token: string }) {
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
@@ -73,7 +74,7 @@ export function CustomersDashboard({ token }: { token: string }) {
           { label: 'Total Orders', value: customers.reduce((s, c) => s + c.orderCount, 0), color: '#d97706' },
           {
             label: 'Total Revenue',
-            value: `₹${(customers.reduce((s, c) => s + c.totalSpentPaise, 0) / 100).toFixed(2)}`,
+            value: formatMoney(customers.reduce((s, c) => s + c.totalSpentPaise, 0)),
             color: '#16a34a',
           },
         ].map((card) => (
@@ -204,7 +205,7 @@ export function CustomersDashboard({ token }: { token: string }) {
                     <td style={{ padding: '12px 18px', fontSize: 13, color: 'var(--muted)' }}>{c.shippingAddress}</td>
                     <td style={{ padding: '12px 18px', fontWeight: 600 }}>{c.orderCount}</td>
                     <td style={{ padding: '12px 18px', fontWeight: 600 }}>
-                      ₹{(c.totalSpentPaise / 100).toFixed(2)}
+                      {formatMoney(c.totalSpentPaise)}
                     </td>
                     <td style={{ padding: '12px 18px', fontSize: 13, color: 'var(--muted)' }}>
                       {new Date(c.lastOrderAt).toLocaleDateString()}
@@ -330,7 +331,7 @@ export function CustomersDashboard({ token }: { token: string }) {
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
                       <span>{o.orderNumber}</span>
-                      <span>₹{(o.totalPaise / 100).toFixed(2)}</span>
+                      <span>{formatMoney(o.totalPaise, (o as { currencyCode?: string }).currencyCode || 'INR')}</span>
                     </div>
                     <div style={{ color: 'var(--muted)', fontSize: 12 }}>
                       {new Date(o.createdAt).toLocaleString()} · {o.paymentMethod} ({o.paymentStatus}) · {o.orderStatus}

@@ -18,5 +18,11 @@
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "prisma/migrations"
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "R2_BUCKET",
+      "bucket_name": "pnp-poc-media"
+    }
   ]
 }

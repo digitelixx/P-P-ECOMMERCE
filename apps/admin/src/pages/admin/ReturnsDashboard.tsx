@@ -12,6 +12,7 @@ export function ReturnsDashboard({ token }: { token: string }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
+  const [resellableMap, setResellableMap] = useState<Record<string, boolean>>({});
 
   async function load() {
     setLoading(true);
@@ -43,7 +44,10 @@ export function ReturnsDashboard({ token }: { token: string }) {
     setSavingId(id);
     setError(null);
     try {
-      const updated = await updateReturnStatus(token, id, { status });
+      const updated = await updateReturnStatus(token, id, {
+        status,
+        resellable: Boolean(resellableMap[id]),
+      });
       setReturns((prev) => prev.map((r) => (r.id === id ? updated : r)));
     } catch (e) {
       setError((e as Error).message);
@@ -286,24 +290,34 @@ export function ReturnsDashboard({ token }: { token: string }) {
                     {new Date(r.createdAt).toLocaleDateString()}
                   </td>
                   <td style={{ padding: '12px 16px' }}>
-                    <select
-                      value={r.status}
-                      disabled={savingId === r.id}
-                      onChange={(e) => handleStatusChange(r.id, e.target.value)}
-                      style={{
-                        padding: '6px 10px',
-                        borderRadius: 6,
-                        border: '1px solid var(--border)',
-                        fontSize: 13,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {RETURN_STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--muted)' }} title="Restock item when marked REFUNDED">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(resellableMap[r.id])}
+                          onChange={(e) => setResellableMap((prev) => ({ ...prev, [r.id]: e.target.checked }))}
+                        />
+                        Resellable
+                      </label>
+                      <select
+                        value={r.status}
+                        disabled={savingId === r.id}
+                        onChange={(e) => handleStatusChange(r.id, e.target.value)}
+                        style={{
+                          padding: '6px 10px',
+                          borderRadius: 6,
+                          border: '1px solid var(--border)',
+                          fontSize: 13,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {RETURN_STATUSES.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </td>
                 </tr>
               ))

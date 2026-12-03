@@ -370,7 +370,7 @@ export class CatalogueService {
   }
 
   async listInventory(prisma: PrismaClient) {
-    const [products, variants] = await Promise.all([
+    const [products, variants, balances] = await Promise.all([
       prisma.product.findMany({
         include: { variants: { select: { id: true } } },
         orderBy: { createdAt: 'desc' },
@@ -379,7 +379,15 @@ export class CatalogueService {
         include: { product: { select: { id: true, name: true } } },
         orderBy: { createdAt: 'desc' },
       }),
+      prisma.inventoryBalance.findMany(),
     ]);
+
+    const balanceMap = new Map<string, { onHand: number; reserved: number }>();
+    for (const b of balances) {
+      const key = b.variantId ? `variant:${b.variantId}` : `product:${b.productId}`;
+      const prev = balanceMap.get(key) ?? { onHand: 0, reserved: 0 };
+      balanceMap.set(key, { onHand: prev.onHand + b.quantityOnHand, reserved: prev.reserved + b.quantityReserved });
+    }
 
     const items: {
       id: string;
@@ -388,31 +396,43 @@ export class CatalogueService {
       productName: string;
       sku: string | null;
       stock: number;
+      quantityOnHand: number;
+      quantityReserved: number;
       isActive: boolean;
     }[] = [];
 
     for (const p of products) {
       if (p.variants.length === 0) {
+        const bal = balanceMap.get(`product:${p.id}`);
+        const onHand = bal ? bal.onHand : p.stock;
+        const reserved = bal ? bal.reserved : 0;
         items.push({
           id: p.id,
           type: 'product',
           name: p.name,
           productName: p.name,
           sku: p.sku,
-          stock: p.stock,
+          stock: Math.max(0, onHand - reserved),
+          quantityOnHand: onHand,
+          quantityReserved: reserved,
           isActive: p.isActive,
         });
       }
     }
 
     for (const v of variants) {
+      const bal = balanceMap.get(`variant:${v.id}`);
+      const onHand = bal ? bal.onHand : v.stock;
+      const reserved = bal ? bal.reserved : 0;
       items.push({
         id: v.id,
         type: 'variant',
         name: v.name,
         productName: v.product.name,
         sku: v.sku,
-        stock: v.stock,
+        stock: Math.max(0, onHand - reserved),
+        quantityOnHand: onHand,
+        quantityReserved: reserved,
         isActive: v.isActive,
       });
     }
@@ -420,8 +440,45 @@ export class CatalogueService {
     return items;
   }
 
-  adjustInventory(prisma: PrismaClient, type: 'product' | 'variant', id: string, stock: number) {
+  async adjustInventory(prisma: PrismaClient, type: 'product' | 'variant', id: string, stock: number) {
     const safeStock = Math.max(0, Math.floor(Number(stock || 0)));
+    let location = await prisma.inventoryLocation.findUnique({ where: { code: 'MAIN' } });
+    if (!location) {
+      location = await prisma.inventoryLocation.create({ data: { name: 'Main Warehouse', code: 'MAIN', isActive: true } });
+    }
+
+    const existing = await prisma.inventoryBalance.findFirst({
+      where: type === 'variant' ? { variantId: id, locationId: location.id } : { productId: id, variantId: null, locationId: location.id },
+    });
+
+    if (existing) {
+      await prisma.inventoryBalance.update({
+        where: { id: existing.id },
+        data: { quantityOnHand: safeStock },
+      });
+    } else {
+      await prisma.inventoryBalance.create({
+        data: {
+          productId: type === 'product' ? id : null,
+          variantId: type === 'variant' ? id : null,
+          locationId: location.id,
+          quantityOnHand: safeStock,
+          quantityReserved: 0,
+        },
+      });
+    }
+
+    await prisma.inventoryMovement.create({
+      data: {
+        productId: type === 'product' ? id : null,
+        variantId: type === 'variant' ? id : null,
+        locationId: location.id,
+        movementType: 'ADJUSTMENT',
+        quantity: safeStock,
+        referenceType: 'ADMIN_ADJUST',
+      },
+    });
+
     if (type === 'variant') {
       return prisma.variant.update({ where: { id }, data: { stock: safeStock } });
     }

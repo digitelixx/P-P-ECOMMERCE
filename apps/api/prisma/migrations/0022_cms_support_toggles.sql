@@ -1,0 +1,2 @@
+ALTER TABLE "ModuleSettings" ADD COLUMN "cmsEnabled" BOOLEAN NOT NULL DEFAULT 1;
+ALTER TABLE "ModuleSettings" ADD COLUMN "supportEnabled" BOOLEAN NOT NULL DEFAULT 1;

@@ -147,6 +147,7 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
       let variants = [];
       let paymentInfo = null;
       let selectedVariantId = null;
+      let selectedAttrs = {};
       let selectedImageIndex = 0;
 
       function render() {
@@ -167,32 +168,61 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
         if (gallery.length === 0 && product.imageUrl) gallery = [product.imageUrl];
         const displayImage = activeVariant?.imageUrl || gallery[selectedImageIndex] || gallery[0] || null;
 
+        const parsedVariants = variants.map((v) => {
+          let attrs: Record<string, string> = {};
+          if (v.attributes) {
+            try { attrs = JSON.parse(v.attributes); } catch { /* ignore */ }
+          }
+          return { ...v, parsedAttrs: attrs };
+        });
+        const attrKeys = Array.from(new Set(parsedVariants.flatMap((v) => Object.keys(v.parsedAttrs))));
+        const activeParsed = parsedVariants.find((v) => v.id === selectedVariantId)?.parsedAttrs || {};
+
         const variantsHtml =
           variants.length > 0
-            ? `<div>
-                <div style="font-weight:600;font-size:14px;margin-top:8px">Select Variant</div>
-                <div class="variant-grid">
-                  ${variants
-                    .map((v) => {
-                      let opts = '';
-                      if (v.attributes) {
-                        try {
-                          const parsed = JSON.parse(v.attributes);
-                          opts = Object.entries(parsed)
-                            .map(([k, val]) => `${k}: ${val}`)
-                            .join(' · ');
-                        } catch { /* ignore */ }
-                      }
+            ? attrKeys.length > 0
+              ? `<div style="display:grid;gap:10px;margin-top:8px">
+                  ${attrKeys
+                    .map((key) => {
+                      const vals = Array.from(
+                        new Set(
+                          parsedVariants.flatMap((v) =>
+                            String(v.parsedAttrs[key] || '')
+                              .split(',')
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                          ),
+                        ),
+                      );
+                      const activeVals = String(activeParsed[key] || '')
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter(Boolean);
                       return `
-                        <button type="button" class="variant-btn ${v.id === selectedVariantId ? 'active' : ''}" data-vid="${escapeHtml(v.id)}">
-                          <div>${escapeHtml(v.name)}</div>
-                          ${opts ? `<div style="font-size:11px;opacity:0.8">${escapeHtml(opts)}</div>` : ''}
-                        </button>
+                        <div>
+                          <div style="font-weight:600;font-size:12px;text-transform:uppercase;color:#64748b;margin-bottom:6px">${escapeHtml(key)}</div>
+                          <div class="variant-grid" style="margin-top:0">
+                            ${vals
+                              .map((val) => {
+                                const currentVal = selectedAttrs[key] || activeVals[0];
+                                const isActive = currentVal === val;
+                                return `<button type="button" class="attr-opt-btn variant-btn ${isActive ? 'active' : ''}" data-attr-key="${escapeHtml(key)}" data-attr-val="${escapeHtml(val)}">${escapeHtml(val)}</button>`;
+                              })
+                              .join('')}
+                          </div>
+                        </div>
                       `;
                     })
                     .join('')}
-                </div>
-              </div>`
+                </div>`
+              : `<div>
+                  <div style="font-weight:600;font-size:14px;margin-top:8px">Select Variant</div>
+                  <div class="variant-grid">
+                    ${variants
+                      .map((v) => `<button type="button" class="variant-btn ${v.id === selectedVariantId ? 'active' : ''}" data-vid="${escapeHtml(v.id)}">${escapeHtml(v.name)}</button>`)
+                      .join('')}
+                  </div>
+                </div>`
             : '';
 
         root.innerHTML = `
@@ -220,8 +250,19 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
               }
             </div>
             <div style="display:grid;gap:12px">
+              ${product.brand?.name ? `<div style="font-size:12px;font-weight:600;color:#2563eb;text-transform:uppercase">${escapeHtml(product.brand.name)}</div>` : ''}
               <h1 style="margin:0;font-size:22px">${escapeHtml(product.name)}</h1>
               ${product.description ? `<p class="muted" style="margin:0">${escapeHtml(product.description)}</p>` : ''}
+              ${Array.isArray(product.media) && product.media.length > 0 ? `
+                <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+                  ${product.media.map((m) => `<img src="${apiBase}/storefront/media/${encodeURIComponent(m.fileKey)}" alt="${escapeHtml(m.altText || product.name)}" style="width:56px;height:56px;object-fit:cover;border-radius:6px;border:1px solid #e2e8f0" />`).join('')}
+                </div>
+              ` : ''}
+              ${Array.isArray(product.attributeValues) && product.attributeValues.length > 0 ? `
+                <div style="margin-top:8px;padding:10px;background:#f8fafc;border-radius:8px;font-size:13px;display:grid;gap:4px">
+                  ${product.attributeValues.map((av) => `<div><strong>${escapeHtml(av.attribute?.name || 'Spec')}:</strong> ${escapeHtml(av.option?.value || av.valueText || '')}</div>`).join('')}
+                </div>
+              ` : ''}
               <div>
                 <span class="price">₹${((displayPrice || 0) / 100).toFixed(2)}</span>
                 ${displayMrp && displayMrp > displayPrice ? `<span class="mrp">₹${(displayMrp / 100).toFixed(2)}</span>` : ''}
@@ -235,7 +276,7 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
                 <button
                   type="button"
                   id="addToCartBtn"
-                  disabled=${(displayStock ?? 0) <= 0 ? 'true' : ''}
+                  ${(displayStock ?? 0) <= 0 ? 'disabled' : ''}
                   style="padding:10px 18px;background:${(displayStock ?? 0) <= 0 ? '#9ca3af' : 'var(--accent)'};color:#fff;border:none;border-radius:6px;font-weight:600;font-size:14px;cursor:${(displayStock ?? 0) <= 0 ? 'not-allowed' : 'pointer'}"
                 >
                   ${(displayStock ?? 0) <= 0 ? 'Out of Stock' : 'Add to Cart'}
@@ -274,7 +315,26 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
           </div>
         `;
 
-        root.querySelectorAll('.variant-btn').forEach((btn) => {
+        root.querySelectorAll('.attr-opt-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const key = btn.getAttribute('data-attr-key');
+            const val = btn.getAttribute('data-attr-val');
+            if (!key || !val) return;
+            selectedAttrs[key] = val;
+            const hasVal = (v: typeof parsedVariants[number], k: string, target: string) =>
+              String(v.parsedAttrs[k] || '')
+                .split(',')
+                .map((s) => s.trim())
+                .includes(target);
+            const exact = parsedVariants.find((v) => hasVal(v, key, val));
+            const fallback = parsedVariants.find((v) => hasVal(v, key, val));
+            if (exact || fallback) {
+              selectedVariantId = (exact || fallback).id;
+              render();
+            }
+          });
+        });
+        root.querySelectorAll('.variant-btn[data-vid]').forEach((btn) => {
           btn.addEventListener('click', () => {
             selectedVariantId = btn.getAttribute('data-vid');
             render();

@@ -1,6 +1,7 @@
 import { BarChart3, Download, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { type AnalyticsReport, getAnalytics } from '../../lib/api';
+import { formatMoney } from '../../lib/currency';
 
 export function AnalyticsDashboard({ token }: { token: string }) {
   const [range, setRange] = useState<'today' | '7d' | '30d' | 'all'>('30d');
@@ -120,10 +121,10 @@ export function AnalyticsDashboard({ token }: { token: string }) {
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
             {[
-              { label: 'Net Revenue', value: `₹${(report.totalRevenuePaise / 100).toFixed(2)}`, color: '#16a34a' },
+              { label: 'Net Revenue', value: formatMoney(report.totalRevenuePaise), color: '#16a34a' },
               { label: 'Total Orders', value: report.totalOrders, color: 'var(--ink)' },
               { label: 'Delivered', value: report.deliveredOrders, color: '#2563eb' },
-              { label: 'Avg Order Value', value: `₹${(report.avgOrderValuePaise / 100).toFixed(2)}`, color: '#d97706' },
+              { label: 'Avg Order Value', value: formatMoney(report.avgOrderValuePaise), color: '#d97706' },
             ].map((card) => (
               <div
                 key={card.label}
@@ -158,7 +159,7 @@ export function AnalyticsDashboard({ token }: { token: string }) {
                     <tr key={p.productName} style={{ borderBottom: '1px solid var(--border)' }}>
                       <td style={{ padding: '8px 12px', fontWeight: 600 }}>{p.productName}</td>
                       <td style={{ padding: '8px 12px' }}>{p.quantity}</td>
-                      <td style={{ padding: '8px 12px' }}>₹{(p.revenuePaise / 100).toFixed(2)}</td>
+                      <td style={{ padding: '8px 12px' }}>{formatMoney(p.revenuePaise)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -1,10 +1,14 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { FolderTree, Layers, Package, Pencil, Plus, Search, Tag, Trash2, X } from 'lucide-react';
 import {
+  AttributeRecord,
+  BrandRecord,
   CatalogueItem,
   ModuleSettings,
   createCatalogue,
   deleteCatalogue,
+  listAttributes,
+  listBrands,
   listCatalogue,
   updateCatalogue,
 } from '../../lib/api';
@@ -62,6 +66,14 @@ export function AdminDashboard({
   const [sku, setSku] = useState('');
   const [options, setOptions] = useState<{ key: string; value: string }[]>([]);
   const [stock, setStock] = useState('');
+  const [productType, setProductType] = useState('PHYSICAL');
+  const [productMode, setProductMode] = useState('SIMPLE');
+  const [brandId, setBrandId] = useState('');
+  const [brands, setBrands] = useState<BrandRecord[]>([]);
+  const [attributes, setAttributes] = useState<AttributeRecord[]>([]);
+  const [productAttrValues, setProductAttrValues] = useState<Record<string, string>>({});
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
+  const [selectedSeriesIds, setSelectedSeriesIds] = useState<string[]>([]);
   const [isReturnable, setIsReturnable] = useState(true);
   const [returnWindowDays, setReturnWindowDays] = useState('7');
   const [sortOrder, setSortOrder] = useState('');
@@ -113,11 +125,22 @@ export function AdminDashboard({
     setSku('');
     setOptions([]);
     setStock('');
+    setProductType('PHYSICAL');
+    setProductMode('SIMPLE');
+    setBrandId('');
+    setSelectedCategoryIds([]);
+    setSelectedSeriesIds([]);
+    setProductAttrValues({});
     setIsReturnable(true);
     setReturnWindowDays('7');
     setSortOrder('');
     setIsActive(true);
   }
+
+  useEffect(() => {
+    listBrands(token).then(setBrands).catch(() => {});
+    listAttributes(token).then(setAttributes).catch(() => {});
+  }, [token]);
 
   useEffect(() => {
     if (!error) return;
@@ -184,6 +207,35 @@ export function AdminDashboard({
     setSuperCategoryId(item.superCategoryId || '');
     setCategoryId(item.categoryId || '');
     setSeriesId(item.seriesId || '');
+    if (activeTab === 'products') {
+      const anyItem = item as CatalogueItem & { productType?: string; productMode?: string; brandId?: string | null };
+      setProductType(anyItem.productType || 'PHYSICAL');
+      setProductMode(anyItem.productMode || 'SIMPLE');
+      setBrandId(anyItem.brandId || '');
+      const headers = { Authorization: `Bearer ${token}` };
+      if (settings.categoryEnabled) {
+        fetch(`/api/catalogue/products/${item.id}/categories`, { headers })
+          .then((r) => (r.ok ? r.json() : []))
+          .then((rows: { categoryId: string }[]) => setSelectedCategoryIds(rows.map((x) => x.categoryId)))
+          .catch(() => setSelectedCategoryIds([]));
+      }
+      if (settings.seriesEnabled) {
+        fetch(`/api/catalogue/products/${item.id}/series`, { headers })
+          .then((r) => (r.ok ? r.json() : []))
+          .then((rows: { seriesId: string }[]) => setSelectedSeriesIds(rows.map((x) => x.seriesId)))
+          .catch(() => setSelectedSeriesIds([]));
+      }
+      fetch(`/api/catalogue/products/${item.id}/attributes`, { headers })
+        .then((r) => (r.ok ? r.json() : []))
+        .then((rows: { attributeId: string; valueText: string | null }[]) => {
+          const map: Record<string, string> = {};
+          for (const row of rows) {
+            if (row.valueText !== null) map[row.attributeId] = row.valueText;
+          }
+          setProductAttrValues(map);
+        })
+        .catch(() => setProductAttrValues({}));
+    }
     setProductId(item.productId || '');
   }
 
@@ -223,6 +275,9 @@ export function AdminDashboard({
         payload.returnWindowDays = Number(returnWindowDays || 7);
         payload.categoryId = categoryId || null;
         payload.seriesId = seriesId || null;
+        payload.productType = productType;
+        payload.productMode = productMode;
+        payload.brandId = brandId || null;
       }
       if (activeTab === 'variants') {
         payload.productId = productId;
@@ -239,10 +294,39 @@ export function AdminDashboard({
         payload.stock = Number(stock || 0);
       }
 
+      let savedId = editingId;
       if (editingId) {
         await updateCatalogue(token, activeTab, editingId, payload);
       } else {
-        await createCatalogue(token, activeTab, payload);
+        const created = await createCatalogue(token, activeTab, payload);
+        savedId = (created as { id?: string })?.id ?? null;
+      }
+
+      if (activeTab === 'products' && savedId) {
+        if (settings.categoryEnabled && selectedCategoryIds.length > 0) {
+          await fetch(`/api/catalogue/products/${savedId}/categories`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ categoryIds: selectedCategoryIds }),
+          });
+        }
+        if (settings.seriesEnabled && selectedSeriesIds.length > 0) {
+          await fetch(`/api/catalogue/products/${savedId}/series`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ seriesIds: selectedSeriesIds }),
+          });
+        }
+        const attrEntries = Object.entries(productAttrValues)
+          .filter(([, val]) => val.trim() !== '')
+          .map(([attributeId, valueText]) => ({ attributeId, valueText }));
+        if (attrEntries.length > 0) {
+          await fetch(`/api/catalogue/products/${savedId}/attributes`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ values: attrEntries }),
+          });
+        }
       }
       resetForm();
       await loadTab(activeTab);
@@ -1084,7 +1168,27 @@ export function AdminDashboard({
                   placeholder="Stock (e.g. 10)"
                   style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 6 }}
                 />
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                {activeTab === 'products' && (
+                  <div style={{ gridColumn: '1 / -1', display: 'grid', gap: 10 }}>
+                {attributes.length > 0 && (
+                  <div style={{ display: 'grid', gap: 6 }}>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--muted)' }}>Product Attributes</span>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                      {attributes.map((attr) => (
+                        <input
+                          key={attr.id}
+                          type="text"
+                          value={productAttrValues[attr.id] ?? ''}
+                          onChange={(e) => setProductAttrValues((prev) => ({ ...prev, [attr.id]: e.target.value }))}
+                          placeholder={`${attr.name} (${attr.type})`}
+                          style={{ padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 6, fontSize: 12 }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {activeTab === 'products' && (
+                  <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
                     <input
                       type="checkbox"
@@ -1104,7 +1208,10 @@ export function AdminDashboard({
                       style={{ padding: '6px 10px', border: '1px solid var(--border)', borderRadius: 6, width: 170, fontSize: 13 }}
                     />
                   )}
+                  </div>
+                )}
                 </div>
+                )}
                 <input
                   type="number"
                   required

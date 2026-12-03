@@ -168,7 +168,7 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
               Subtotal: ₹${(totalPaise / 100).toFixed(2)}
               <span id="discountLine" style="display:none;color:#16a34a;margin-left:10px"></span>
             </div>
-            ${settings?.couponsEnabled ? `
+            ${(paymentInfo as { couponsEnabled?: boolean } | null)?.couponsEnabled ? `
               <div style="display:flex;gap:8px;margin-top:10px;justify-content:flex-end;align-items:center">
                 <input type="text" id="couponInput" placeholder="Coupon code (e.g. SAVE10)" style="padding:7px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;width:190px" />
                 <button type="button" id="applyCouponBtn" style="padding:7px 14px;border-radius:6px;border:none;background:#0f172a;color:#fff;font-weight:600;font-size:13px;cursor:pointer">Apply</button>
@@ -271,6 +271,7 @@ const apiBase = import.meta.env.PUBLIC_API_URL || 'http://127.0.0.1:8787';
             shippingAddress: document.getElementById('cAddr')?.value,
             paymentMethod: method,
             utrNumber: method === 'MANUAL_UPI' ? document.getElementById('utrInput')?.value : null,
+            couponCode: document.getElementById('couponInput')?.value?.trim() || undefined,
             items: getCart().map((i) => ({
               productId: i.productId,
               variantId: i.variantId || null,

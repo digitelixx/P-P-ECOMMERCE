@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Pencil, Printer, Search, X } from 'lucide-react';
 import { OrderRecord, listOrders, updateOrder } from '../../lib/api';
+import { formatMoney } from '../../lib/currency';
 
 const ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
 
@@ -112,7 +113,7 @@ export function OrdersDashboard({ token }: { token: string }) {
           { label: 'Delivered', value: orders.filter((o) => o.orderStatus === 'DELIVERED').length, color: '#16a34a' },
           {
             label: 'Total Revenue',
-            value: `₹${(orders.filter((o) => o.orderStatus !== 'CANCELLED').reduce((s, o) => s + o.totalPaise, 0) / 100).toFixed(2)}`,
+            value: formatMoney(orders.filter((o) => o.orderStatus !== 'CANCELLED').reduce((s, o) => s + o.totalPaise, 0)),
             color: '#2563eb',
           },
         ].map((card) => (
@@ -261,7 +262,7 @@ export function OrdersDashboard({ token }: { token: string }) {
                     )}
                   </td>
                   <td style={{ padding: '12px 18px', fontWeight: 600 }}>
-                    ₹{(order.totalPaise / 100).toFixed(2)}
+                    {formatMoney(order.totalPaise, (order as OrderRecord & { currencyCode?: string }).currencyCode || 'INR')}
                   </td>
                   <td style={{ padding: '12px 18px' }}>
                     <div style={{ fontSize: 12, fontWeight: 600 }}>{order.paymentMethod}</div>

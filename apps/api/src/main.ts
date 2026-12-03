@@ -9,6 +9,7 @@ import { CatalogueService } from './modules/catalogue/catalogue.service';
 import { OrdersService } from './modules/orders/orders.service';
 import { Phase1Service } from './modules/orders/phase1.service';
 import { Phase23Service } from './modules/orders/phase23.service';
+import { CatalogueV2Service } from './modules/catalogue/catalogue-v2.service';
 
 export interface Env {
   DB: D1Database;
@@ -79,6 +80,7 @@ export default {
     const ordersService = app.get(OrdersService);
     const phase1Service = new Phase1Service();
     const phase23Service = new Phase23Service();
+    const catalogueV2 = new CatalogueV2Service();
     const prisma = prismaService.createClient(env.DB);
 
     const url = new URL(request.url);
@@ -89,15 +91,40 @@ export default {
         return jsonResponse({ status: 'ok', hasDbBinding: Boolean(env.DB) }, 200, cors);
       }
 
+      if (request.method === 'GET' && path.startsWith('/storefront/media/')) {
+        const key = decodeURIComponent(path.replace('/storefront/media/', ''));
+        const r2 = (env as { R2_BUCKET?: { get: (k: string) => Promise<{ body: ReadableStream; httpMetadata?: { contentType?: string } } | null> } }).R2_BUCKET;
+        if (!r2) return jsonResponse({ error: 'R2 storage not configured' }, 404, cors);
+        const obj = await r2.get(key);
+        if (!obj) return jsonResponse({ error: 'Media not found' }, 404, cors);
+        return new Response(obj.body, {
+          status: 200,
+          headers: {
+            'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
+            'Cache-Control': 'public, max-age=3600',
+            ...cors,
+          },
+        });
+      }
+
       if (request.method === 'GET' && path === '/storefront/catalogue') {
         const settings = await settingsService.getSettings(prisma);
-        const [superCategories, categories, series, products, variants] = await Promise.all([
+        const [superCategories, categories, series, rawProducts, variants] = await Promise.all([
           settings.superCategoryEnabled ? catalogueService.listSuperCategories(prisma, true) : Promise.resolve([]),
           settings.categoryEnabled ? catalogueService.listCategories(prisma, true) : Promise.resolve([]),
           settings.seriesEnabled ? catalogueService.listSeries(prisma, true) : Promise.resolve([]),
-          catalogueService.listProducts(prisma, true),
+          prisma.product.findMany({
+            where: { isActive: true, deletedAt: null },
+            include: {
+              brand: { select: { id: true, name: true, slug: true } },
+              media: { where: { deletedAt: null }, orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }] },
+              attributeValues: { include: { attribute: { select: { name: true, type: true } }, option: { select: { value: true } } } },
+            },
+            orderBy: { createdAt: 'desc' },
+          }),
           settings.variantEnabled ? catalogueService.listVariants(prisma, true) : Promise.resolve([]),
         ]);
+        const products = rawProducts.map(({ costPricePaise: _cost, deletedAt: _del, ...pub }) => pub);
         let parsedPay: {
           gatewayProvider?: string;
           upiId?: string;
@@ -118,11 +145,16 @@ export default {
               seriesEnabled: settings.seriesEnabled,
               variantEnabled: settings.variantEnabled,
             },
+            currency: {
+              code: settings.defaultCurrencyCode,
+              precision: settings.currencyPrecision,
+            },
             payment: {
               onlinePaymentEnabled: settings.onlinePaymentEnabled,
               codEnabled: settings.codEnabled,
               manualUpiEnabled: settings.manualUpiEnabled,
               whatsappOrderEnabled: settings.whatsappOrderEnabled,
+              couponsEnabled: settings.couponsEnabled,
               gatewayProvider: parsedPay.gatewayProvider || null,
               upiId: parsedPay.upiId || null,
               qrImageUrl: parsedPay.qrImageUrl || null,
@@ -148,6 +180,7 @@ export default {
           shippingAddress?: string;
           paymentMethod?: 'COD' | 'MANUAL_UPI' | 'ONLINE' | 'WHATSAPP';
           utrNumber?: string | null;
+          couponCode?: string | null;
           items?: { productId: string; variantId?: string | null; quantity: number }[];
         };
         if (!body.customerName?.trim() || !body.customerPhone?.trim() || !body.shippingAddress?.trim()) {
@@ -174,6 +207,7 @@ export default {
           shippingAddress: body.shippingAddress,
           paymentMethod: method,
           utrNumber: body.utrNumber,
+          couponCode: body.couponCode,
           items: body.items || [],
         });
         return jsonResponse(order, 201, cors);
@@ -223,12 +257,16 @@ export default {
           const body = (await request.json().catch(() => ({}))) as {
             status?: string;
             adminNotes?: string | null;
+            resellable?: boolean;
           };
           if (!body.status && body.adminNotes === undefined) {
             return jsonResponse({ error: 'status or adminNotes is required' }, 400, cors);
           }
+          if (body.resellable !== undefined && typeof body.resellable !== 'boolean') {
+            return jsonResponse({ error: 'resellable must be a boolean' }, 400, cors);
+          }
           return jsonResponse(
-            await ordersService.updateReturnStatus(prisma, id, body.status, body.adminNotes),
+            await ordersService.updateReturnStatus(prisma, id, body.status, body.adminNotes, body.resellable === true),
             200,
             cors,
           );
@@ -564,6 +602,15 @@ export default {
         }
       }
 
+      if (request.method === 'POST' && path === '/inventory/backfill') {
+        const session = await authenticate(request, authService, secret);
+        if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
+        if (session.role !== 'SUPER_ADMIN' && session.role !== 'ADMIN') {
+          return jsonResponse({ error: 'Forbidden' }, 403, cors);
+        }
+        return jsonResponse(await catalogueV2.backfillInventory(prisma), 200, cors);
+      }
+
       if (request.method === 'GET' && path === '/inventory') {
         const session = await authenticate(request, authService, secret);
         if (!session) return jsonResponse({ error: 'Unauthorized' }, 401, cors);
@@ -710,6 +757,16 @@ export default {
           wishlistEnabled?: boolean;
           notificationsEnabled?: boolean;
           notificationConfig?: string | null;
+          defaultCurrencyCode?: string;
+          currencyPrecision?: number;
+          reviewsEnabled?: boolean;
+          cmsEnabled?: boolean;
+          supportEnabled?: boolean;
+          taxEnabled?: boolean;
+          gstNumber?: string | null;
+          allowBackorders?: boolean;
+          lowStockThreshold?: number;
+          defaultReturnWindowDays?: number;
           variantTemplates?: string | null;
         };
         const updated = await settingsService.updateSettings(prisma, {
@@ -727,6 +784,16 @@ export default {
           wishlistEnabled: body.wishlistEnabled,
           notificationsEnabled: body.notificationsEnabled,
           notificationConfig: body.notificationConfig,
+          defaultCurrencyCode: body.defaultCurrencyCode,
+          currencyPrecision: body.currencyPrecision,
+          reviewsEnabled: body.reviewsEnabled,
+          cmsEnabled: body.cmsEnabled,
+          supportEnabled: body.supportEnabled,
+          taxEnabled: body.taxEnabled,
+          gstNumber: body.gstNumber,
+          allowBackorders: body.allowBackorders,
+          lowStockThreshold: body.lowStockThreshold,
+          defaultReturnWindowDays: body.defaultReturnWindowDays,
           variantTemplates: body.variantTemplates,
         });
         return jsonResponse(updated, 200, cors);
@@ -763,6 +830,159 @@ export default {
         const segments = path.split('/').filter(Boolean); // ['catalogue', resource, id?]
         const resource = segments[1];
         const id = segments[2];
+
+        if (resource === 'brands') {
+          if (request.method === 'GET' && !id) return jsonResponse(await catalogueV2.listBrands(prisma), 200, cors);
+          if (request.method === 'POST' && !id) {
+            const body = (await request.json().catch(() => ({}))) as { name?: string; description?: string; logoKey?: string };
+            if (!body.name) return jsonResponse({ error: 'name is required' }, 400, cors);
+            return jsonResponse(await catalogueV2.createBrand(prisma, { name: body.name, description: body.description, logoKey: body.logoKey }), 201, cors);
+          }
+          if (request.method === 'PATCH' && id) {
+            const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+            return jsonResponse(await catalogueV2.updateBrand(prisma, id, body), 200, cors);
+          }
+          if (request.method === 'DELETE' && id) {
+            return jsonResponse(await catalogueV2.deleteBrand(prisma, id), 200, cors);
+          }
+        }
+
+        if (resource === 'attributes') {
+          if (request.method === 'GET' && !id) return jsonResponse(await catalogueV2.listAttributes(prisma), 200, cors);
+          if (request.method === 'POST' && !id) {
+            const body = (await request.json().catch(() => ({}))) as { name?: string; code?: string; type?: string; isFilterable?: boolean; isRequired?: boolean; options?: string[] };
+            if (!body.name) return jsonResponse({ error: 'name is required' }, 400, cors);
+            return jsonResponse(await catalogueV2.createAttribute(prisma, { name: body.name, code: body.code, type: body.type, isFilterable: body.isFilterable, isRequired: body.isRequired, options: body.options }), 201, cors);
+          }
+          if (request.method === 'PATCH' && id) {
+            const body = (await request.json().catch(() => ({}))) as { name?: string; type?: string; isFilterable?: boolean; isRequired?: boolean };
+            return jsonResponse(await catalogueV2.updateAttribute(prisma, id, body), 200, cors);
+          }
+          if (request.method === 'POST' && id && segments[3] === 'options') {
+            const body = (await request.json().catch(() => ({}))) as { value?: string; sortOrder?: number };
+            if (!body.value) return jsonResponse({ error: 'value is required' }, 400, cors);
+            return jsonResponse(await catalogueV2.addAttributeOption(prisma, id, body.value, body.sortOrder), 201, cors);
+          }
+          if (request.method === 'DELETE' && id === 'options' && segments[3]) {
+            return jsonResponse(await catalogueV2.deleteAttributeOption(prisma, segments[3]), 200, cors);
+          }
+          if (request.method === 'DELETE' && id) {
+            return jsonResponse(await catalogueV2.deleteAttribute(prisma, id), 200, cors);
+          }
+        }
+
+        if (resource === 'products' && id && segments[3] === 'categories') {
+          if (!settings.categoryEnabled) return jsonResponse({ error: 'Category module is disabled' }, 403, cors);
+          if (request.method === 'GET') {
+            return jsonResponse(await prisma.productCategory.findMany({ where: { productId: id }, select: { categoryId: true } }), 200, cors);
+          }
+          if (request.method === 'POST') {
+            const body = (await request.json().catch(() => ({}))) as { categoryIds?: string[] };
+            return jsonResponse(await catalogueV2.setProductCategories(prisma, id, body.categoryIds ?? []), 200, cors);
+          }
+        }
+
+        if (resource === 'products' && id && segments[3] === 'series') {
+          if (!settings.seriesEnabled) return jsonResponse({ error: 'Series module is disabled' }, 403, cors);
+          if (request.method === 'GET') {
+            return jsonResponse(await prisma.productSeries.findMany({ where: { productId: id }, select: { seriesId: true } }), 200, cors);
+          }
+          if (request.method === 'POST') {
+            const body = (await request.json().catch(() => ({}))) as { seriesIds?: string[] };
+            return jsonResponse(await catalogueV2.setProductSeries(prisma, id, body.seriesIds ?? []), 200, cors);
+          }
+        }
+
+        if (resource === 'products' && id && segments[3] === 'attributes') {
+          if (request.method === 'GET') {
+            return jsonResponse(await prisma.productAttributeValue.findMany({ where: { productId: id }, select: { attributeId: true, valueText: true } }), 200, cors);
+          }
+          if (request.method === 'POST') {
+            const body = (await request.json().catch(() => ({}))) as { values?: { attributeId: string; optionId?: string | null; valueText?: string | null }[] };
+            return jsonResponse(await catalogueV2.setProductAttributes(prisma, id, body.values ?? []), 200, cors);
+          }
+        }
+
+        if (resource === 'products' && id && segments[3] === 'relations') {
+          if (request.method === 'GET') return jsonResponse(await catalogueV2.listProductRelations(prisma, id), 200, cors);
+          if (request.method === 'POST') {
+            const body = (await request.json().catch(() => ({}))) as { relatedProductId?: string; type?: string; sortOrder?: number };
+            if (!body.relatedProductId) return jsonResponse({ error: 'relatedProductId is required' }, 400, cors);
+            return jsonResponse(await catalogueV2.addProductRelation(prisma, { productId: id, relatedProductId: body.relatedProductId, type: body.type, sortOrder: body.sortOrder }), 201, cors);
+          }
+          if (request.method === 'DELETE' && segments[4]) {
+            return jsonResponse(await catalogueV2.deleteProductRelation(prisma, segments[4]), 200, cors);
+          }
+        }
+
+        if (resource === 'products' && id && segments[3] === 'bundle-items') {
+          if (request.method === 'GET') return jsonResponse(await catalogueV2.listBundleItems(prisma, id), 200, cors);
+          if (request.method === 'POST') {
+            const body = (await request.json().catch(() => ({}))) as { componentProductId?: string; componentVariantId?: string; quantity?: number };
+            if (!body.componentProductId) return jsonResponse({ error: 'componentProductId is required' }, 400, cors);
+            return jsonResponse(await catalogueV2.addBundleItem(prisma, { bundleProductId: id, componentProductId: body.componentProductId, componentVariantId: body.componentVariantId, quantity: body.quantity }), 201, cors);
+          }
+          if (request.method === 'DELETE' && segments[4]) {
+            return jsonResponse(await catalogueV2.deleteBundleItem(prisma, segments[4]), 200, cors);
+          }
+        }
+
+        if (resource === 'products' && id && segments[3] === 'translations') {
+          if (request.method === 'GET') return jsonResponse(await catalogueV2.listTranslations(prisma, id), 200, cors);
+          if (request.method === 'POST') {
+            const body = (await request.json().catch(() => ({}))) as { locale?: string; name?: string; shortDescription?: string; description?: string; metaTitle?: string; metaDescription?: string };
+            if (!body.locale || !body.name) return jsonResponse({ error: 'locale and name are required' }, 400, cors);
+            return jsonResponse(await catalogueV2.upsertTranslation(prisma, { productId: id, locale: body.locale, name: body.name, shortDescription: body.shortDescription, description: body.description, metaTitle: body.metaTitle, metaDescription: body.metaDescription }), 200, cors);
+          }
+        }
+
+        if (resource === 'variants' && id && segments[3] === 'attributes' && request.method === 'POST') {
+          if (!settings.variantEnabled) return jsonResponse({ error: 'Variant module is disabled' }, 403, cors);
+          const body = (await request.json().catch(() => ({}))) as { values?: { attributeId: string; optionId?: string | null; valueText?: string | null }[] };
+          return jsonResponse(await catalogueV2.setVariantAttributes(prisma, id, body.values ?? []), 200, cors);
+        }
+
+        if (resource === 'media') {
+          if (request.method === 'POST' && id === 'upload') {
+            const formData = await request.formData().catch(() => null);
+            const file = formData?.get('file') as File | null;
+            const productId = formData?.get('productId')?.toString();
+            if (!file || !productId) {
+              return jsonResponse({ error: 'file and productId are required' }, 400, cors);
+            }
+            const fileKey = `products/${productId}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+            const r2 = (env as { R2_BUCKET?: { put: (k: string, v: ArrayBuffer, opts?: unknown) => Promise<unknown> } }).R2_BUCKET;
+            if (r2) {
+              await r2.put(fileKey, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } });
+            }
+            const media = await catalogueV2.addProductMedia(prisma, {
+              productId,
+              fileKey,
+              fileType: file.type || 'application/octet-stream',
+              altText: formData?.get('altText')?.toString() || file.name,
+            });
+            return jsonResponse(media, 201, cors);
+          }
+          if (request.method === 'GET' && !id) {
+            const productId = url.searchParams.get('productId');
+            if (!productId) return jsonResponse({ error: 'productId is required' }, 400, cors);
+            return jsonResponse(await catalogueV2.listProductMedia(prisma, productId), 200, cors);
+          }
+          if (request.method === 'POST' && !id) {
+            const body = (await request.json().catch(() => ({}))) as { productId?: string; variantId?: string; fileKey?: string; fileType?: string; altText?: string };
+            if (!body.productId || !body.fileKey || !body.fileType) {
+              return jsonResponse({ error: 'productId, fileKey, and fileType are required' }, 400, cors);
+            }
+            return jsonResponse(await catalogueV2.addProductMedia(prisma, { productId: body.productId, variantId: body.variantId, fileKey: body.fileKey, fileType: body.fileType, altText: body.altText }), 201, cors);
+          }
+          if (request.method === 'PATCH' && id) {
+            const body = (await request.json().catch(() => ({}))) as { altText?: string | null; sortOrder?: number };
+            return jsonResponse(await catalogueV2.updateProductMedia(prisma, id, body), 200, cors);
+          }
+          if (request.method === 'DELETE' && id) {
+            return jsonResponse(await catalogueV2.deleteProductMedia(prisma, id), 200, cors);
+          }
+        }
 
         if (resource === 'super-categories') {
           if (!settings.superCategoryEnabled) {

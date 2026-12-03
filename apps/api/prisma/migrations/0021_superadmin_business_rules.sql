@@ -1,0 +1,6 @@
+ALTER TABLE "ModuleSettings" ADD COLUMN "reviewsEnabled" BOOLEAN NOT NULL DEFAULT 1;
+ALTER TABLE "ModuleSettings" ADD COLUMN "taxEnabled" BOOLEAN NOT NULL DEFAULT 0;
+ALTER TABLE "ModuleSettings" ADD COLUMN "gstNumber" TEXT;
+ALTER TABLE "ModuleSettings" ADD COLUMN "allowBackorders" BOOLEAN NOT NULL DEFAULT 0;
+ALTER TABLE "ModuleSettings" ADD COLUMN "lowStockThreshold" INTEGER NOT NULL DEFAULT 5;
+ALTER TABLE "ModuleSettings" ADD COLUMN "defaultReturnWindowDays" INTEGER NOT NULL DEFAULT 7;

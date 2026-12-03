@@ -21,6 +21,16 @@ export interface ModuleSettings {
   wishlistEnabled: boolean;
   notificationsEnabled: boolean;
   notificationConfig?: string | null;
+  defaultCurrencyCode?: string;
+  currencyPrecision?: number;
+  reviewsEnabled?: boolean;
+  cmsEnabled?: boolean;
+  supportEnabled?: boolean;
+  taxEnabled?: boolean;
+  gstNumber?: string | null;
+  allowBackorders?: boolean;
+  lowStockThreshold?: number;
+  defaultReturnWindowDays?: number;
   paymentConfig?: string | null;
   variantTemplates?: string | null;
   updatedAt: string;
@@ -246,7 +256,7 @@ export function listReturns(token: string) {
 export function updateReturnStatus(
   token: string,
   id: string,
-  payload: { status?: string; adminNotes?: string | null },
+  payload: { status?: string; adminNotes?: string | null; resellable?: boolean },
 ) {
   return request<ReturnRecord>(
     `/returns/${id}`,
@@ -422,4 +432,43 @@ export function saveNotificationConfig(token: string, notificationConfig: string
 }
 export function sendTestNotification(token: string, channel: string, recipient: string) {
   return request<NotificationLogRecord>('/notifications/test', { method: 'POST', body: JSON.stringify({ channel, recipient }) }, token);
+}
+
+export interface BrandRecord {
+  id: string;
+  name: string;
+  slug: string;
+  logoKey: string | null;
+  description: string | null;
+  isActive: boolean;
+}
+
+export interface AttributeRecord {
+  id: string;
+  code: string;
+  name: string;
+  type: string;
+  isFilterable: boolean;
+  isRequired: boolean;
+  options: { id: string; value: string }[];
+}
+
+export function listBrands(token: string) {
+  return request<BrandRecord[]>('/catalogue/brands', {}, token);
+}
+export function createBrand(token: string, payload: { name: string; description?: string }) {
+  return request<BrandRecord>('/catalogue/brands', { method: 'POST', body: JSON.stringify(payload) }, token);
+}
+export function deleteBrand(token: string, id: string) {
+  return request(`/catalogue/brands/${id}`, { method: 'DELETE' }, token);
+}
+
+export function listAttributes(token: string) {
+  return request<AttributeRecord[]>('/catalogue/attributes', {}, token);
+}
+export function createAttribute(token: string, payload: { name: string; type: string; options?: string[] }) {
+  return request<AttributeRecord>('/catalogue/attributes', { method: 'POST', body: JSON.stringify(payload) }, token);
+}
+export function deleteAttribute(token: string, id: string) {
+  return request(`/catalogue/attributes/${id}`, { method: 'DELETE' }, token);
 }

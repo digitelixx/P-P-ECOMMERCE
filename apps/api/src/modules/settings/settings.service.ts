@@ -16,6 +16,16 @@ export interface ModuleSettingsDto {
   wishlistEnabled: boolean;
   notificationsEnabled: boolean;
   notificationConfig: string | null;
+  defaultCurrencyCode: string;
+  currencyPrecision: number;
+  reviewsEnabled: boolean;
+  cmsEnabled: boolean;
+  supportEnabled: boolean;
+  taxEnabled: boolean;
+  gstNumber: string | null;
+  allowBackorders: boolean;
+  lowStockThreshold: number;
+  defaultReturnWindowDays: number;
   paymentConfig: string | null;
   variantTemplates: string | null;
   updatedAt: string;
@@ -53,6 +63,16 @@ export class SettingsService {
       wishlistEnabled: row.wishlistEnabled,
       notificationsEnabled: row.notificationsEnabled,
       notificationConfig: row.notificationConfig,
+      defaultCurrencyCode: row.defaultCurrencyCode,
+      currencyPrecision: row.currencyPrecision,
+      reviewsEnabled: row.reviewsEnabled,
+      cmsEnabled: row.cmsEnabled,
+      supportEnabled: row.supportEnabled,
+      taxEnabled: row.taxEnabled,
+      gstNumber: row.gstNumber,
+      allowBackorders: row.allowBackorders,
+      lowStockThreshold: row.lowStockThreshold,
+      defaultReturnWindowDays: row.defaultReturnWindowDays,
       paymentConfig: row.paymentConfig ?? null,
       variantTemplates: row.variantTemplates ?? null,
       updatedAt: row.updatedAt.toISOString(),
@@ -112,6 +132,26 @@ export class SettingsService {
     if (typeof input.wishlistEnabled === 'boolean') data.wishlistEnabled = input.wishlistEnabled;
     if (typeof input.notificationsEnabled === 'boolean') data.notificationsEnabled = input.notificationsEnabled;
     if (input.notificationConfig !== undefined) data.notificationConfig = input.notificationConfig;
+    if (input.defaultCurrencyCode !== undefined) {
+      const supported: Record<string, number> = { INR: 2, USD: 2, JPY: 0, KWD: 3 };
+      const code = input.defaultCurrencyCode.trim().toUpperCase();
+      if (!(code in supported)) {
+        throw Object.assign(new Error(`Unsupported currency code: ${code}`), { status: 400 });
+      }
+      if (input.currencyPrecision !== undefined && input.currencyPrecision !== supported[code]) {
+        throw Object.assign(new Error(`Invalid precision ${input.currencyPrecision} for ${code}`), { status: 400 });
+      }
+      data.defaultCurrencyCode = code;
+      data.currencyPrecision = supported[code];
+    }
+    if (typeof input.reviewsEnabled === 'boolean') data.reviewsEnabled = input.reviewsEnabled;
+    if (typeof input.cmsEnabled === 'boolean') data.cmsEnabled = input.cmsEnabled;
+    if (typeof input.supportEnabled === 'boolean') data.supportEnabled = input.supportEnabled;
+    if (typeof input.taxEnabled === 'boolean') data.taxEnabled = input.taxEnabled;
+    if (input.gstNumber !== undefined) data.gstNumber = input.gstNumber?.trim() || null;
+    if (typeof input.allowBackorders === 'boolean') data.allowBackorders = input.allowBackorders;
+    if (typeof input.lowStockThreshold === 'number') data.lowStockThreshold = Math.max(0, Math.floor(input.lowStockThreshold));
+    if (typeof input.defaultReturnWindowDays === 'number') data.defaultReturnWindowDays = Math.max(1, Math.floor(input.defaultReturnWindowDays));
     if (input.paymentConfig !== undefined) data.paymentConfig = input.paymentConfig;
     if (input.variantTemplates !== undefined) data.variantTemplates = input.variantTemplates;
 
@@ -142,6 +182,16 @@ export class SettingsService {
       wishlistEnabled: row.wishlistEnabled,
       notificationsEnabled: row.notificationsEnabled,
       notificationConfig: row.notificationConfig,
+      defaultCurrencyCode: row.defaultCurrencyCode,
+      currencyPrecision: row.currencyPrecision,
+      reviewsEnabled: row.reviewsEnabled,
+      cmsEnabled: row.cmsEnabled,
+      supportEnabled: row.supportEnabled,
+      taxEnabled: row.taxEnabled,
+      gstNumber: row.gstNumber,
+      allowBackorders: row.allowBackorders,
+      lowStockThreshold: row.lowStockThreshold,
+      defaultReturnWindowDays: row.defaultReturnWindowDays,
       paymentConfig: row.paymentConfig ?? null,
       variantTemplates: row.variantTemplates ?? null,
       updatedAt: row.updatedAt.toISOString(),

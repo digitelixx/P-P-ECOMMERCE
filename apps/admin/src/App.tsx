@@ -60,7 +60,10 @@ export function App() {
       | 'returnEnabled'
       | 'couponsEnabled'
       | 'wishlistEnabled'
-      | 'notificationsEnabled';
+      | 'notificationsEnabled'
+      | 'reviewsEnabled'
+      | 'cmsEnabled'
+      | 'supportEnabled';
     label: string;
   } | null>(null);
 
@@ -136,7 +139,10 @@ export function App() {
       | 'returnEnabled'
       | 'couponsEnabled'
       | 'wishlistEnabled'
-      | 'notificationsEnabled',
+      | 'notificationsEnabled'
+      | 'reviewsEnabled'
+      | 'cmsEnabled'
+      | 'supportEnabled',
     nextValue: boolean,
   ) {
     if (!token || !settings) return;
@@ -429,26 +435,28 @@ export function App() {
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => setAdminSection('reviews')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                padding: '9px 12px',
-                borderRadius: 8,
-                border: 'none',
-                background: adminSection === 'reviews' ? '#eff6ff' : 'transparent',
-                color: adminSection === 'reviews' ? 'var(--accent)' : 'var(--ink)',
-                fontWeight: adminSection === 'reviews' ? 600 : 500,
-                fontSize: 14,
-                textAlign: 'left',
-              }}
-            >
-              <Star size={16} />
-              <span>Reviews</span>
-            </button>
+            {settings?.reviewsEnabled !== false && (
+              <button
+                type="button"
+                onClick={() => setAdminSection('reviews')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: adminSection === 'reviews' ? '#eff6ff' : 'transparent',
+                  color: adminSection === 'reviews' ? 'var(--accent)' : 'var(--ink)',
+                  fontWeight: adminSection === 'reviews' ? 600 : 500,
+                  fontSize: 14,
+                  textAlign: 'left',
+                }}
+              >
+                <Star size={16} />
+                <span>Reviews</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -494,47 +502,51 @@ export function App() {
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => setAdminSection('cms')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                padding: '9px 12px',
-                borderRadius: 8,
-                border: 'none',
-                background: adminSection === 'cms' ? '#eff6ff' : 'transparent',
-                color: adminSection === 'cms' ? 'var(--accent)' : 'var(--ink)',
-                fontWeight: adminSection === 'cms' ? 600 : 500,
-                fontSize: 14,
-                textAlign: 'left',
-              }}
-            >
-              <FileText size={16} />
-              <span>CMS</span>
-            </button>
+            {settings?.cmsEnabled !== false && (
+              <button
+                type="button"
+                onClick={() => setAdminSection('cms')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: adminSection === 'cms' ? '#eff6ff' : 'transparent',
+                  color: adminSection === 'cms' ? 'var(--accent)' : 'var(--ink)',
+                  fontWeight: adminSection === 'cms' ? 600 : 500,
+                  fontSize: 14,
+                  textAlign: 'left',
+                }}
+              >
+                <FileText size={16} />
+                <span>CMS</span>
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => setAdminSection('support')}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                padding: '9px 12px',
-                borderRadius: 8,
-                border: 'none',
-                background: adminSection === 'support' ? '#eff6ff' : 'transparent',
-                color: adminSection === 'support' ? 'var(--accent)' : 'var(--ink)',
-                fontWeight: adminSection === 'support' ? 600 : 500,
-                fontSize: 14,
-                textAlign: 'left',
-              }}
-            >
-              <LifeBuoy size={16} />
-              <span>Support</span>
-            </button>
+            {settings?.supportEnabled !== false && (
+              <button
+                type="button"
+                onClick={() => setAdminSection('support')}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: adminSection === 'support' ? '#eff6ff' : 'transparent',
+                  color: adminSection === 'support' ? 'var(--accent)' : 'var(--ink)',
+                  fontWeight: adminSection === 'support' ? 600 : 500,
+                  fontSize: 14,
+                  textAlign: 'left',
+                }}
+              >
+                <LifeBuoy size={16} />
+                <span>Support</span>
+              </button>
+            )}
 
             {settings?.notificationsEnabled && (
               <button
@@ -624,7 +636,23 @@ export function App() {
           }}
         >
           <div style={{ fontWeight: 700, fontSize: 18 }}>
-            {isSuperAdmin ? 'Optional Modules' : 'Catalogue Management'}
+            {isSuperAdmin
+              ? 'Optional Modules'
+              : ({
+                  catalogue: 'Catalogue Management',
+                  inventory: 'Inventory Management',
+                  orders: 'Orders Management',
+                  returns: 'Returns Management',
+                  customers: 'Customers',
+                  coupons: 'Coupons & Discounts',
+                  reviews: 'Reviews & Ratings',
+                  analytics: 'Analytics & Reports',
+                  wishlist: 'Wishlist',
+                  cms: 'CMS Management',
+                  support: 'Customer Support',
+                  notifications: 'Notifications',
+                  payments: 'Payment Settings',
+                }[adminSection] ?? 'Catalogue Management')}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 13 }}>
@@ -888,9 +916,21 @@ export function App() {
                                           <span style={{ color: 'var(--muted)', marginLeft: 6 }}>{t.values.join(', ')}</span>
                                         )}
                                       </div>
-                                      <button
-                                        type="button"
-                                        onClick={async () => {
+                                      <div style={{ display: 'flex', gap: 10 }}>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setTplName(t.name);
+                                            setTplType((t.type as 'dropdown' | 'checkbox' | 'radio' | 'text') || 'dropdown');
+                                            setTplValues((t.values || []).join(', '));
+                                          }}
+                                          style={{ background: 'none', border: 'none', color: 'var(--accent)', fontSize: 12, fontWeight: 600 }}
+                                        >
+                                          Edit
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
                                           if (!token) return;
                                           const next = templates.filter((item) => item.name !== t.name);
                                           const updated = await updateSettings(token, { variantTemplates: JSON.stringify(next) });
@@ -900,6 +940,7 @@ export function App() {
                                       >
                                         Remove
                                       </button>
+                                      </div>
                                     </div>
                                   ))}
                                 </div>
@@ -1151,6 +1192,226 @@ export function App() {
                 >
                   {savingKey === 'notificationsEnabled' ? 'Saving...' : settings.notificationsEnabled ? 'Enabled' : 'Disabled'}
                 </button>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--card)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: 20,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 15 }}>Reviews &amp; Ratings</div>
+                  <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 2 }}>
+                    Allow customers to submit product reviews and let Admin moderate them.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingKey === 'reviewsEnabled'}
+                  onClick={() => {
+                    if (settings.reviewsEnabled !== false) {
+                      setConfirmDisable({ key: 'reviewsEnabled', label: 'Reviews & Ratings' });
+                    } else {
+                      handleToggle('reviewsEnabled', true);
+                    }
+                  }}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: 6,
+                    border: '1px solid var(--border)',
+                    background: settings.reviewsEnabled !== false ? 'var(--accent)' : '#f3f4f6',
+                    color: settings.reviewsEnabled !== false ? '#fff' : 'var(--ink)',
+                    fontWeight: 600,
+                    minWidth: 96,
+                    fontSize: 13,
+                  }}
+                >
+                  {savingKey === 'reviewsEnabled' ? 'Saving...' : settings.reviewsEnabled !== false ? 'Enabled' : 'Disabled'}
+                </button>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--card)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: 20,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 15 }}>CMS Management</div>
+                  <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 2 }}>
+                    Allow Admin to manage homepage banners and dynamic store pages.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingKey === 'cmsEnabled'}
+                  onClick={() => {
+                    if (settings.cmsEnabled !== false) {
+                      setConfirmDisable({ key: 'cmsEnabled', label: 'CMS Management' });
+                    } else {
+                      handleToggle('cmsEnabled', true);
+                    }
+                  }}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: 6,
+                    border: '1px solid var(--border)',
+                    background: settings.cmsEnabled !== false ? 'var(--accent)' : '#f3f4f6',
+                    color: settings.cmsEnabled !== false ? '#fff' : 'var(--ink)',
+                    fontWeight: 600,
+                    minWidth: 96,
+                    fontSize: 13,
+                  }}
+                >
+                  {savingKey === 'cmsEnabled' ? 'Saving...' : settings.cmsEnabled !== false ? 'Enabled' : 'Disabled'}
+                </button>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--card)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: 20,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 15 }}>Customer Support</div>
+                  <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 2 }}>
+                    Allow customers to submit support tickets and let Admin manage them.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingKey === 'supportEnabled'}
+                  onClick={() => {
+                    if (settings.supportEnabled !== false) {
+                      setConfirmDisable({ key: 'supportEnabled', label: 'Customer Support' });
+                    } else {
+                      handleToggle('supportEnabled', true);
+                    }
+                  }}
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: 6,
+                    border: '1px solid var(--border)',
+                    background: settings.supportEnabled !== false ? 'var(--accent)' : '#f3f4f6',
+                    color: settings.supportEnabled !== false ? '#fff' : 'var(--ink)',
+                    fontWeight: 600,
+                    minWidth: 96,
+                    fontSize: 13,
+                  }}
+                >
+                  {savingKey === 'supportEnabled' ? 'Saving...' : settings.supportEnabled !== false ? 'Enabled' : 'Disabled'}
+                </button>
+              </div>
+
+              <div
+                style={{
+                  background: 'var(--card)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 12,
+                  padding: 20,
+                  display: 'grid',
+                  gap: 12,
+                }}
+              >
+                <div style={{ fontWeight: 600, fontSize: 15 }}>Store &amp; Business Rules</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                  <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
+                    Default Currency
+                    <select
+                      value={settings.defaultCurrencyCode || 'INR'}
+                      onChange={async (e) => {
+                        const updated = await updateSettings(token, { defaultCurrencyCode: e.target.value } as Partial<ModuleSettings>);
+                        setSettings(updated);
+                      }}
+                      style={{ padding: '7px 10px', border: '1px solid var(--border)', borderRadius: 6 }}
+                    >
+                      <option value="INR">INR (₹, 2 decimals)</option>
+                      <option value="USD">USD ($, 2 decimals)</option>
+                      <option value="JPY">JPY (¥, 0 decimals)</option>
+                      <option value="KWD">KWD (3 decimals)</option>
+                    </select>
+                  </label>
+                  <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
+                    Low Stock Threshold
+                    <input
+                      type="number"
+                      min="0"
+                      defaultValue={settings.lowStockThreshold ?? 5}
+                      onBlur={async (e) => {
+                        const updated = await updateSettings(token, { lowStockThreshold: Number(e.target.value || 5) } as Partial<ModuleSettings>);
+                        setSettings(updated);
+                      }}
+                      style={{ padding: '7px 10px', border: '1px solid var(--border)', borderRadius: 6 }}
+                    />
+                  </label>
+                  <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
+                    Default Return Window (Days)
+                    <input
+                      type="number"
+                      min="1"
+                      defaultValue={settings.defaultReturnWindowDays ?? 7}
+                      onBlur={async (e) => {
+                        const updated = await updateSettings(token, { defaultReturnWindowDays: Number(e.target.value || 7) } as Partial<ModuleSettings>);
+                        setSettings(updated);
+                      }}
+                      style={{ padding: '7px 10px', border: '1px solid var(--border)', borderRadius: 6 }}
+                    />
+                  </label>
+                  <label style={{ display: 'grid', gap: 4, fontSize: 12, fontWeight: 600 }}>
+                    GST / Tax Number
+                    <input
+                      type="text"
+                      defaultValue={settings.gstNumber || ''}
+                      placeholder="Optional GSTIN"
+                      onBlur={async (e) => {
+                        const updated = await updateSettings(token, { gstNumber: e.target.value || null } as Partial<ModuleSettings>);
+                        setSettings(updated);
+                      }}
+                      style={{ padding: '7px 10px', border: '1px solid var(--border)', borderRadius: 6 }}
+                    />
+                  </label>
+                </div>
+                <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 13 }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.taxEnabled)}
+                      onChange={async (e) => {
+                        const updated = await updateSettings(token, { taxEnabled: e.target.checked } as Partial<ModuleSettings>);
+                        setSettings(updated);
+                      }}
+                    />
+                    Tax / GST Enabled
+                  </label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings.allowBackorders)}
+                      onChange={async (e) => {
+                        const updated = await updateSettings(token, { allowBackorders: e.target.checked } as Partial<ModuleSettings>);
+                        setSettings(updated);
+                      }}
+                    />
+                    Allow Backorders (order when stock = 0)
+                  </label>
+                </div>
               </div>
             </div>
           )}
