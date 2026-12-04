@@ -1,6 +1,6 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "pnp-api-poc",
+	"name": "p-p-ecommerce",
 	"main": "src/main.ts",
 	"compatibility_date": "2025-01-01",
 	"compatibility_flags": [
