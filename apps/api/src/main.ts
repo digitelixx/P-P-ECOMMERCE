@@ -31,13 +31,16 @@ function getCorsHeaders(request: Request, env: Env): Record<string, string> {
   const origin = request.headers.get('Origin') || '';
   const allowed = (
     env.ALLOWED_ORIGINS ||
-    'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4321,http://127.0.0.1:4321'
+    'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4321,http://127.0.0.1:4321,https://pnp-storefront.pages.dev,https://pnp-admin.pages.dev'
   )
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const allowOrigin = allowed.includes(origin) ? origin : allowed[0] || '';
+  const isPagesPreview =
+    /^https:\/\/[a-z0-9-]+\.pnp-(storefront|admin)\.pages\.dev$/.test(origin);
+  const allowOrigin =
+    allowed.includes(origin) || isPagesPreview ? origin : allowed[0] || '';
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
