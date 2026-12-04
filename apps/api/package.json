@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --remote --port 8787",
     "build": "prisma generate && wrangler deploy --dry-run --outdir dist",
     "typecheck": "tsc --noEmit"
   },
